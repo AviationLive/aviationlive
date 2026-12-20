@@ -147,13 +147,8 @@ struct NearbyView: View {
             if let error = model.nearbyError {
                 Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
             }
-            if let tracked = model.trackedAircraft {
-                Section("Tracking") {
-                    Button { sheet = AircraftSheetItem(id: tracked.id) } label: {
-                        if let r = model.ranked(tracked) { AircraftRow(ranked: r, formatter: f, isTracked: true) }
-                    }
-                    .buttonStyle(.plain)
-                }
+            Section {
+                TrackingCard(onOpen: { sheet = AircraftSheetItem(id: $0) })
             }
             Section {
                 if eligible.isEmpty {

@@ -16,6 +16,7 @@
 		54761CFD4BEABC9867C364ED /* AviationCore in Frameworks */ = {isa = PBXBuildFile; productRef = B6BA0BE937C64129911574E9 /* AviationCore */; };
 		79731B0AEDB8920D7B1E13B0 /* AircraftDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 503037AFAB13ED9B5D6534C9 /* AircraftDetailView.swift */; };
 		8910A914D6A4C8DAC954EBA4 /* AircraftDataSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A01EA0BB02F949542AE83FE /* AircraftDataSource.swift */; };
+		973C31A428FA1ABF5EB20E4D /* TrackingCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 48B91FEFDEC88C3CEE593A09 /* TrackingCard.swift */; };
 		B2BE2372CCB26F7C0AA3D65A /* AviationLiveApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7DB036F288852CC4B9D60026 /* AviationLiveApp.swift */; };
 		B847378C932B93E25F83C742 /* SearchView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0742722DD6046DAABB8C747 /* SearchView.swift */; };
 		BEEAD219C576A159CD3D9EC5 /* NearbyView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2835A50F0FF28A21C9BB5050 /* NearbyView.swift */; };
@@ -29,6 +30,7 @@
 		2835A50F0FF28A21C9BB5050 /* NearbyView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NearbyView.swift; sourceTree = "<group>"; };
 		312E994A76672716F3642456 /* KeychainStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeychainStore.swift; sourceTree = "<group>"; };
 		3D432961E0C11F9921E284E4 /* AirLabsSettingsSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AirLabsSettingsSection.swift; sourceTree = "<group>"; };
+		48B91FEFDEC88C3CEE593A09 /* TrackingCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrackingCard.swift; sourceTree = "<group>"; };
 		503037AFAB13ED9B5D6534C9 /* AircraftDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AircraftDetailView.swift; sourceTree = "<group>"; };
 		5F25FA799707708D57D6CF0A /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
 		6A01EA0BB02F949542AE83FE /* AircraftDataSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AircraftDataSource.swift; sourceTree = "<group>"; };
@@ -134,6 +136,7 @@
 			children = (
 				503037AFAB13ED9B5D6534C9 /* AircraftDetailView.swift */,
 				8138E50B36C186C4229C9C00 /* SharedViews.swift */,
+				48B91FEFDEC88C3CEE593A09 /* TrackingCard.swift */,
 			);
 			path = Shared;
 			sourceTree = "<group>";
@@ -256,6 +259,7 @@
 				B847378C932B93E25F83C742 /* SearchView.swift in Sources */,
 				EE4AB34D31D71956561759EA /* SettingsView.swift in Sources */,
 				36E8C0AAA2FD828C9953E220 /* SharedViews.swift in Sources */,
+				973C31A428FA1ABF5EB20E4D /* TrackingCard.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

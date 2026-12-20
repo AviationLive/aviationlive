@@ -2,10 +2,6 @@ import Foundation
 import AviationCore
 import Observation
 
-enum TrackingMode: String, Codable, Sendable {
-    case none, automatic, manual
-}
-
 /// Result of one area request: what was asked for, what came back, and when.
 struct AreaSnapshot: Sendable {
     var boxes: [BoundingBox]
@@ -24,6 +20,10 @@ final class AppModel {
             if clean != settings { settings = clean; return }
             SettingsStore.save(settings)
             if oldValue.useMockData != settings.useMockData { dataSourceChanged() }
+            if oldValue.automaticTrackingEnabled != settings.automaticTrackingEnabled {
+                tracking.setAutomaticEnabled(settings.automaticTrackingEnabled, now: .now)
+                if settings.automaticTrackingEnabled { applyRankingToTracking() }
+            }
             if oldValue.quotaResetDay != settings.quotaResetDay || oldValue.dailyRequestLimit != settings.dailyRequestLimit
                 || oldValue.monthlyRequestLimit != settings.monthlyRequestLimit || oldValue.autoTrackingDailyLimit != settings.autoTrackingDailyLimit {
                 Task { await refreshQuotaStatus() }
@@ -58,10 +58,14 @@ final class AppModel {
     /// Flight details by flight identifier (IATA or ICAO), cached for the session.
     private(set) var flightDetails: [String: FlightDetail] = [:]
 
-    // MARK: Selection and tracking (full logic in Phases 3–4)
+    // MARK: Tracking
     var selectedAircraftID: String?
-    private(set) var trackingMode: TrackingMode = .none
-    private(set) var trackedAircraftID: String?
+    private(set) var tracking = TrackingEngine()
+    /// Why automatic polling is currently not running (nil while polling normally).
+    private(set) var pollingPausedReason: String?
+    /// When the polling loop plans its next refresh.
+    private(set) var nextPollAt: Date?
+    private var consecutiveEmptyRefreshes = 0
 
     /// Explore requests larger than this (degrees of latitude) are refused to avoid huge responses.
     static let maxExploreLatitudeSpan = 6.0
@@ -83,6 +87,7 @@ final class AppModel {
         client = AirLabsClient(transport: URLSession(configuration: config), quota: quota,
                                keyProvider: { KeychainStore.readAPIKey() })
         airLabsSource = AirLabsAircraftDataSource(client: client)
+        tracking.setAutomaticEnabled(settings.automaticTrackingEnabled, now: .now)
         Task { await refreshQuotaStatus() }
     }
 
@@ -114,6 +119,7 @@ final class AppModel {
     }
 
     private func dataSourceChanged() {
+        tracking.stop(automaticEnabled: settings.automaticTrackingEnabled, now: .now)
         nearby = nil
         explore = nil
         trails = TrailAccumulator()
@@ -153,9 +159,9 @@ final class AppModel {
     /// Refreshes the area around the user.
     /// - `.automatic` triggers (first fix, movement) are skipped while the last result is still fresh;
     /// - `.manual` (button, pull-to-refresh) always runs, subject to the quota.
-    func refreshNearby(_ kind: RequestKind) async {
+    func refreshNearby(_ kind: RequestKind, force: Bool = false) async {
         guard !isRefreshingNearby, let origin = location.coordinate else { return }
-        if kind == .automatic, !isDemoData,
+        if kind == .automatic, !force, !isDemoData,
            !RefreshPolicy.shouldAutoRefresh(lastFetch: nearby?.fetchedAt, lastCenter: nearby?.center, now: .now, center: origin,
                                             interval: TimeInterval(settings.autoRefreshIntervalSeconds),
                                             radiusMeters: settings.searchRadiusMeters) {
@@ -170,8 +176,10 @@ final class AppModel {
             nearby = AreaSnapshot(boxes: boxes, center: origin, aircraft: result, fetchedAt: .now)
             nearbyError = nil
             await ingestTrails(result, near: origin)
+            applyRankingToTracking()
         } catch is CancellationError {
         } catch {
+            // Failed refreshes are not fed to the tracker: missing data must not look like a vanished aircraft.
             nearbyError = error.localizedDescription
         }
         await refreshQuotaStatus()
@@ -268,19 +276,82 @@ final class AppModel {
         await refreshQuotaStatus()
     }
 
-    // MARK: Tracking (placeholder until Phase 3/4)
+    // MARK: Tracking
+
+    var trackedAircraftID: String? { tracking.target?.aircraft.id }
+    /// Latest known state of the tracked aircraft (may be old when the signal is lost).
+    var trackedAircraft: Aircraft? { tracking.target?.aircraft }
 
     func trackManually(_ aircraft: Aircraft) {
-        trackingMode = .manual
-        trackedAircraftID = aircraft.id
+        tracking.trackManually(aircraft, now: .now)
+        applyRankingToTracking(manualOnlyIfPresent: true)
     }
 
     func stopTracking() {
-        trackingMode = settings.automaticTrackingEnabled ? .automatic : .none
-        trackedAircraftID = nil
+        tracking.stop(automaticEnabled: settings.automaticTrackingEnabled, now: .now)
+        applyRankingToTracking()
     }
 
-    var trackedAircraft: Aircraft? { aircraft(id: trackedAircraftID) }
+    /// Feeds the latest successful nearby result to the tracker.
+    private func applyRankingToTracking(manualOnlyIfPresent: Bool = false) {
+        guard let nearby, location.coordinate != nil else { return }
+        let ranked = rankedNearby
+        if manualOnlyIfPresent, let id = trackedAircraftID, !ranked.contains(where: { $0.id == id }) { return }
+        tracking.update(with: ranked, criteria: settings.filterCriteria, now: nearby.fetchedAt)
+        if tracking.mode == .automatic {
+            consecutiveEmptyRefreshes = tracking.target == nil ? consecutiveEmptyRefreshes + 1 : 0
+        }
+    }
+
+    /// Whether timed refreshes are useful right now.
+    private var pollingWanted: Bool {
+        switch tracking.mode {
+        case .off: false
+        case .automatic: true
+        case .manual: tracking.target != nil
+        }
+    }
+
+    /// Timed refresh loop. Runs only while the app is active (the caller cancels it in the background).
+    /// Requests stay within the automatic budget; when it is used up the loop waits and explains why.
+    func runTrackingLoop() async {
+        defer { nextPollAt = nil }
+        while !Task.isCancelled {
+            guard pollingWanted else {
+                pollingPausedReason = nil
+                nextPollAt = nil
+                if (try? await Task.sleep(for: .seconds(5))) == nil { return }
+                continue
+            }
+            guard location.coordinate != nil else {
+                pollingPausedReason = "Waiting for your location."
+                if (try? await Task.sleep(for: .seconds(5))) == nil { return }
+                continue
+            }
+            if !isDemoData, let denial = await quota.check(kind: .automatic, policy: quotaPolicy) {
+                pollingPausedReason = denial.message
+                nextPollAt = nil
+                if (try? await Task.sleep(for: .seconds(60))) == nil { return }
+                continue
+            }
+            pollingPausedReason = nil
+            let delay = PollingSchedule.delay(baseInterval: TimeInterval(settings.autoRefreshIntervalSeconds),
+                                              consecutiveEmptyRefreshes: tracking.mode == .automatic ? consecutiveEmptyRefreshes : 0,
+                                              lastFetch: nearby?.fetchedAt, now: .now)
+            nextPollAt = Date.now.addingTimeInterval(delay)
+            // Sleep in short steps so settings changes (interval, mode) take effect promptly.
+            if delay > 0 {
+                if (try? await Task.sleep(for: .seconds(min(delay, 15)))) == nil { return }
+                continue
+            }
+            if !isRefreshingNearby {
+                await refreshNearby(.automatic, force: true)
+            }
+            // Always yield between iterations. Without this, an early return from refreshNearby
+            // (e.g. another refresh already running) would spin this loop on the main actor and freeze the UI.
+            if (try? await Task.sleep(for: .seconds(1))) == nil { return }
+        }
+    }
 }
 
 enum SettingsStore {

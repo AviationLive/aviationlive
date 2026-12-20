@@ -259,3 +259,63 @@ Residual risks of the Keychain approach, and the mitigations applied:
 - Whether AirLabs counts `not_found` responses as calls. Counted conservatively.
 - Keychain read/write on a device or simulator (code path not run yet).
 - Tap-driven UI: saving the key, search, loading details.
+
+---
+
+## Phase 3 — Automatic aircraft tracking (2026-12-20)
+
+### Design
+`TrackingEngine` (core, pure value type, unit-tested) decides; `AppModel` feeds it data; `TrackingCard` shows it.
+
+- **Selection:** the nearest aircraft that passes all filters (radius, min and max altitude, known altitude) **and** has a fresh signal (≤ 10 min old). Stale aircraft are never picked.
+- **Stability:**
+  - An automatic target is **kept while it still qualifies**, even if another aircraft becomes closer. No hopping on distance fluctuations.
+  - Once tracked, the filters widen by a hysteresis margin (radius +10 %, at least 1 NM; altitude ±500 ft), so boundary jitter does not drop it.
+  - Unknown altitude on an already-tracked aircraft is not treated as proof of ineligibility.
+- **Release** (automatic mode), each with a stated reason:
+  - it leaves the widened filters;
+  - its status is `landed`;
+  - it is missing (or its signal is older than 10 min) for more than 2 consecutive *successful* refreshes or more than 10 min;
+  - you turn automatic tracking off, stop tracking, or pick a flight manually.
+
+  After a release the next-nearest eligible aircraft is picked, and the just-released one is skipped for that round.
+- **Signal loss:** a missing target is kept and flagged "Signal lost · last seen X ago". If it reappears, a "reacquired" event is shown.
+- **Failed refreshes** (network, quota, API errors) are **not** fed to the engine, so an outage never looks like a vanished aircraft.
+- **Manual priority:** manual mode is never changed by automatic logic or by toggling automatic tracking. "Return to automatic" ends it.
+- **Polling:**
+  - `runTrackingLoop()` runs only while the scene is active (started and cancelled by `RootView` through `.task(id: scenePhase == .active)`), so there is **no polling in the background**.
+  - It polls only when tracking is useful (automatic mode, or a manual target exists) and a location fix exists.
+  - Interval = settings (default 5 min) measured from the last fetch, so manual refreshes push the next poll back.
+  - **Backoff ×2 and ×4** while automatic mode keeps finding nothing.
+  - Before each poll it runs a free local quota check. If the automatic share, the daily or monthly limit, or an AirLabs pause blocks it, the loop waits and the card shows the exact reason.
+- **UI (Nearby → tracking card):** AUTO, MANUAL or OFF badge; callsign, type and route; altitude, ground speed and distance; last-signal freshness or "signal lost"; the last tracking event with its time; a countdown to the next refresh or the pause reason; Stop or "Return to automatic". The tracked aircraft is orange on the maps.
+
+### Budget at defaults
+At a 5-minute interval, the 20-call automatic share covers about 1 h 40 min of foreground tracking a day, longer when backoff applies. The other 10 calls a day remain for manual use.
+
+### Bug found and fixed during verification
+- The first build froze on "Locating…". The polling loop called `refreshNearby` while Nearby's own refresh was already running. That call returned immediately without suspending, so the loop **spun on the main actor** and starved the UI.
+- Fix: the loop skips the call while a refresh is running and **always sleeps at least 1 s per iteration**.
+- Verified after the fix: the UI renders, automatic tracking picks the target, and app CPU is 0.2 %.
+- No API calls were affected: demo data was active.
+
+### Verification
+- `swift test`: **60 / 60 pass**. The 12 new tests cover:
+  - nearest eligible pick
+  - no switch when another aircraft gets closer
+  - hysteresis kept and released at the boundaries
+  - release on ineligibility with hand-over
+  - brief disappearance tolerated, reacquired, then released after 3 misses
+  - stale signal counted as missing
+  - stale aircraft not picked
+  - landed released
+  - manual priority, never replaced even when missing or when automatic is toggled
+  - stop returns to automatic
+  - disabling automatic releases
+  - polling backoff and delay
+- Simulator (demo data): automatic tracking picked DM101 (nearest eligible), the orange marker shows, and the card displays mode, data, event and the next-refresh countdown. Screenshot: `Screenshots/phase3/nearby-auto.png`.
+
+### Not yet verified
+- Real AirLabs data (waiting for the key in the simulator).
+- Long-running behaviour (several refresh cycles, signal loss, release) in the live app. The logic is covered by unit tests only.
+- Manual tracking of an aircraft *outside* the Nearby area: it is shown as "signal lost" after the next refresh, because Nearby data does not contain it. **Phase 4** will update manual targets with their own query (hex or flight).
