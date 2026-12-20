@@ -95,3 +95,80 @@ Phases 1 through 9 as specified, each ending with a pause, an AUDIT.md update an
 4. **Paid Apple Developer Program:** not now. This means no APNs, no remote Live Activity updates, and a 7-day reinstall cycle. Confirm this is acceptable.
 5. Optionally run `sudo xcode-select -s /Applications/Xcode.app` yourself (otherwise I keep using `DEVELOPER_DIR`).
 6. Your AirLabs monthly reset day, if known.
+
+---
+
+## Phase 1 — Architecture and interface (2026-12-20)
+
+### Decisions applied
+- Project location `~/Desktop/Projekty/Swift/AviationLive`. XcodeGen 2.49.1 installed via Homebrew (approved). `project.yml` is the source of truth. Run `xcodegen generate` after adding or removing files.
+- Deployment target **iOS 18.0**. This is an assumption: the iPhone's iOS version is still unconfirmed. Swift 6 language mode with strict concurrency.
+- Bundle ID `app.aviationlive.private.AviationLive` (change in `project.yml` if it collides). `DEVELOPMENT_TEAM` is left empty, so select the Personal Team in Xcode when building for the device.
+- No third-party dependencies.
+
+### Structure
+```
+project.yml                     XcodeGen spec (app target + local package + test scheme)
+Packages/AviationCore/          Pure Swift, no UI, testable on macOS
+  Geo.swift                     Coordinate, Haversine, bearing, destination, BoundingBox (antimeridian split, polar caps)
+  Units.swift                   ft/m, kt/km·h/mph, NM/km/mi conversions + AviationFormatter
+  Aircraft.swift                Aircraft model (all descriptive fields optional, blanks → nil), FlightStatus
+  Filtering.swift               AircraftRanking (distance sort + eligibility with reasons), DataFreshness
+  AppSettings.swift             Persisted preferences, canonical units, sanitising, tolerant decoding
+  MockAircraft.swift            Deterministic demo traffic incl. edge cases (missing fields, no altitude, stale, ground, too high, too far)
+App/
+  AviationLiveApp.swift, Views/RootView.swift   TabView: Nearby · Explore · Search · Settings
+  Model/AppModel.swift          @Observable app state, refresh orchestration, settings persistence
+  Services/LocationService.swift When-in-use Core Location; stops in background
+  Services/AircraftDataSource.swift Protocol + DemoAircraftDataSource (AirLabs implementation in Phase 2)
+  Views/…                       Nearby, Explore, Search, Settings, shared marker/row/detail views
+Screenshots/phase1/             Simulator screenshots
+```
+
+### Behaviour implemented
+- **Nearby (default):**
+  - Map framed to the search circle, user dot, aircraft rotated to heading, out-of-filter aircraft dimmed.
+  - List sorted by real great-circle distance, split into "Within filters" and "Outside filters" with the reason for each.
+  - Refresh time with a stale indicator, pull to refresh, and location permission states (not asked, denied, locating).
+- **Explore:**
+  - Full-screen muted map or satellite. Heading-rotated icons.
+  - Trails for the selected aircraft or all aircraft.
+  - Selection opens a bottom info panel with Details and Track.
+  - Map controls: compass, scale, pitch, user location.
+  - Refresh fetches the *visible* area only, refuses areas wider than 6° of latitude ("zoom in"), and auto-loads once per launch.
+- **Search:**
+  - Matches loaded aircraft by flight IATA, ICAO, number, registration (hyphen- and space-insensitive), hex or type.
+  - Detects the query kind heuristically.
+  - The online AirLabs search row is visible but disabled until Phase 2.
+- **Settings:** min and max altitude, radius, units (defaults ft, kt, NM), automatic tracking and interval, daily, automatic and monthly limits, reset day, location status and actions, and Live Activity toggles. Values are stored in metres and converted for display.
+- **Detail view:** every field, with "Unavailable" for missing values, a prominent **Track this flight** button and a last-signal freshness label.
+- **Demo data** is always labelled with a yellow "Demo data" badge.
+- **No requests on redraw.** Nearby fetches only on the first fix, on a move of about 1 km or a radius change (`.task(id:)`), or on manual refresh. Explore fetches once, then only on demand.
+
+### Verification
+- **Unit tests (`swift test` in `Packages/AviationCore`): 20/20 pass.** They cover:
+  - unit conversions and round trips
+  - formatting
+  - Haversine against the known HEL–JFK distance
+  - destination and bearing inverse
+  - bounding boxes (regular, antimeridian split, polar, region split)
+  - ranking order and every ineligibility reason, with inclusive boundaries
+  - freshness
+  - blank-field handling
+  - settings sanitising and tolerant decoding
+  - mock determinism and coverage
+- **Simulator build:** iPhone 17 Pro, iOS 26.4, Debug. BUILD SUCCEEDED with no Swift warnings.
+- **Screenshots taken and inspected** (simulated location near Helsinki): `nearby.png`, `nearby-dark.png`, `explore.png`, `search.png`, `settings.png`.
+  - Fixed after the first inspection: Nearby was zoomed to street level, and Explore loaded a fallback region before the location fix.
+
+### Not yet verified
+- Tap interactions (map selection, opening the sheet, Track button, settings controls) were not exercised. Screenshots were taken via launch arguments, not taps.
+- The permission prompt flow was not tested: permission was pre-granted with `simctl`. Denied and not-determined states are implemented but have not been seen.
+- Not run on the physical iPhone (not connected). Small screens were not checked.
+- Accessibility (VoiceOver, Dynamic Type) was not audited. That belongs to Phase 7.
+
+### Known issues and limits
+- Demo aircraft loop every 5 minutes, so they jump back periodically. This affects demo data only.
+- Trails for real data will have to be built from positions observed across refreshes. AirLabs `/flights` returns no history.
+- Number formatting follows the device locale (for example "25,0 NM" with a decimal comma).
+- A circle crossing the antimeridian produces 2 boxes, which will cost **2 API calls**. This is rare, and the quota manager will count both.

@@ -1,0 +1,54 @@
+name: AviationLive
+options:
+  bundleIdPrefix: app.aviationlive.private
+  deploymentTarget:
+    iOS: "18.0"
+  createIntermediateGroups: true
+  developmentLanguage: en
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    CODE_SIGN_STYLE: Automatic
+    # Choose your Personal Team in Xcode > Signing & Capabilities. Never commit team IDs or certificates.
+    DEVELOPMENT_TEAM: ""
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+packages:
+  AviationCore:
+    path: Packages/AviationCore
+targets:
+  AviationLive:
+    type: application
+    platform: iOS
+    sources:
+      - path: App
+        excludes:
+          - "**/*.md"
+    dependencies:
+      - package: AviationCore
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: Aviation Live
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UIApplicationSupportsIndirectInputEvents: true
+        NSLocationWhenInUseUsageDescription: "Aviation Live uses your location to find aircraft near you and measure their distance."
+        ITSAppUsesNonExemptEncryption: false
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.aviationlive.private.AviationLive
+        TARGETED_DEVICE_FAMILY: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        ENABLE_PREVIEWS: YES
+schemes:
+  AviationLive:
+    build:
+      targets:
+        AviationLive: all
+    test:
+      targets:
+        - package: AviationCore/AviationCoreTests
+    run:
+      config: Debug

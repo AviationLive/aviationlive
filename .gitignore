@@ -16,3 +16,5 @@ Secrets*.plist
 *.mobileprovision
 # Test artefacts
 Screenshots/raw/
+# SwiftPM
+.build/
