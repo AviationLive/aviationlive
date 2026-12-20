@@ -136,3 +136,16 @@ struct AircraftRow: View {
         .contentShape(Rectangle())
     }
 }
+
+/// Compact "API calls left today" indicator.
+struct QuotaChip: View {
+    let status: QuotaStatus
+
+    var body: some View {
+        let left = status.remainingToday
+        Label("\(left) left today", systemImage: "antenna.radiowaves.left.and.right")
+            .font(.caption.monospacedDigit())
+            .foregroundStyle(status.pausedUntil != nil || left == 0 ? .red : (left <= 5 ? .orange : .secondary))
+            .accessibilityLabel("\(left) AirLabs calls left today")
+    }
+}

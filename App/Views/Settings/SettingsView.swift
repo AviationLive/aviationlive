@@ -44,27 +44,10 @@ struct SettingsView: View {
                     }
                     .disabled(!s.automaticTrackingEnabled)
                 } header: { Text("Automatic tracking") } footer: {
-                    Text("Refreshes happen only while the app is open and tracking. A manually tracked flight always takes priority. (Active from Phase 3.)")
+                    Text("Refreshes happen only while the app is open. A manually tracked flight always takes priority. (Timed tracking refreshes arrive in Phase 3.)")
                 }
 
-                Section {
-                    LabeledContent("API key", value: "Not configured")
-                    LabeledContent("Used this month", value: "— (Phase 2)")
-                    Stepper("Daily limit: \(s.dailyRequestLimit)", value: $model.settings.dailyRequestLimit, in: 0...min(100, s.monthlyRequestLimit))
-                    Stepper("Automatic share: \(s.autoTrackingDailyLimit)/day", value: $model.settings.autoTrackingDailyLimit, in: 0...s.dailyRequestLimit)
-                    Stepper("Monthly limit: \(s.monthlyRequestLimit)", value: $model.settings.monthlyRequestLimit, in: 0...AppSettings.planMonthlyAllowance, step: 10)
-                    Picker("Allowance resets on day", selection: $model.settings.quotaResetDay) {
-                        ForEach(1...28, id: \.self) { Text("\($0)").tag($0) }
-                    }
-                } header: { Text("AirLabs API usage") } footer: {
-                    Text("Your plan allows \(AppSettings.planMonthlyAllowance) calls per month. \(s.dailyRequestLimit - s.autoTrackingDailyLimit) calls per day are reserved for manual searches and refreshes. When a limit is reached, requests stop until the next day or reset date.")
-                }
-
-                Section {
-                    Toggle("Use demo data", isOn: .constant(true)).disabled(true)
-                } footer: {
-                    Text("Real AirLabs data becomes available in Phase 2, after you provide your API key.")
-                }
+                AirLabsSettingsSection()
 
                 Section("Location") {
                     LabeledContent("Permission", value: locationStatus)

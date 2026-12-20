@@ -1,7 +1,7 @@
 import SwiftUI
 import AviationCore
 
-/// Searches aircraft already loaded on the maps (no API cost). Online lookups arrive with Phase 2.
+/// Searches aircraft already loaded (free) and, on request, AirLabs (1 call per search).
 struct SearchView: View {
     @Environment(AppModel.self) private var model
     @State private var query = ""
@@ -29,14 +29,7 @@ struct SearchView: View {
                     } header: {
                         Text("On the map · \(Self.detectKind(trimmed).rawValue)")
                     }
-                    Section {
-                        Button {} label: {
-                            Label("Search AirLabs for “\(trimmed.uppercased())”", systemImage: "antenna.radiowaves.left.and.right")
-                        }
-                        .disabled(true)
-                    } footer: {
-                        Text("Online search uses 1 AirLabs call and becomes available once the API key is set up (Phase 2).")
-                    }
+                    onlineSection
                 }
             }
             .navigationTitle("Search")
@@ -47,6 +40,74 @@ struct SearchView: View {
                 AircraftDetailView(aircraftID: item.id)
             }
             .toolbar { ToolbarItem(placement: .topBarLeading) { if model.isDemoData { DemoDataBadge() } } }
+        }
+    }
+
+    @ViewBuilder private var onlineSection: some View {
+        let query = Self.flightQuery(for: trimmed)
+        Section {
+            if model.isDemoData {
+                Label("Online search needs real data", systemImage: "antenna.radiowaves.left.and.right.slash")
+                    .foregroundStyle(.secondary)
+            } else if let query {
+                Button {
+                    Task { await model.searchOnline(query) }
+                } label: {
+                    HStack {
+                        Label("Search AirLabs: \(Self.describe(query))", systemImage: "antenna.radiowaves.left.and.right")
+                        Spacer()
+                        if model.isSearching { ProgressView() }
+                    }
+                }
+                .disabled(model.isSearching)
+                if model.lastSearch == query {
+                    if let error = model.searchError {
+                        Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+                    } else if model.searchResults.isEmpty && !model.isSearching {
+                        Text("No live aircraft found. AirLabs only lists flights that are currently transmitting a position.")
+                            .foregroundStyle(.secondary)
+                    }
+                    ForEach(model.searchResults) { a in
+                        NavigationLink(value: AircraftSheetItem(id: a.id)) { resultRow(a) }
+                    }
+                }
+            } else {
+                Text("Enter a flight number, ICAO flight ID, registration or 6-character hex code to search AirLabs.")
+                    .foregroundStyle(.secondary)
+            }
+        } header: {
+            Text("AirLabs")
+        } footer: {
+            if !model.isDemoData {
+                Text("Each search uses 1 AirLabs call\(model.quotaStatus.map { " · \($0.remainingToday) left today" } ?? "").")
+            } else {
+                Text("Add your API key and turn off demo data in Settings.")
+            }
+        }
+    }
+
+    /// Chooses the AirLabs parameter for the typed text. `nil` if it does not look like any identifier.
+    static func flightQuery(for raw: String) -> FlightQuery? {
+        let s = raw.uppercased().replacingOccurrences(of: " ", with: "")
+        guard !s.isEmpty else { return nil }
+        switch detectKind(s) {
+        case .flightIATA: return .flightIATA(s)
+        case .flightICAO: return .flightICAO(s)
+        case .registration: return .registration(s)
+        case .any:
+            if s.range(of: #"^[0-9A-F]{6}$"#, options: .regularExpression) != nil { return .hex(s) }
+            if s.range(of: #"^[A-Z0-9]{3,8}$"#, options: .regularExpression) != nil { return .registration(s) }
+            return nil
+        }
+    }
+
+    static func describe(_ q: FlightQuery) -> String {
+        switch q {
+        case .flightIATA(let v): "flight \(v)"
+        case .flightICAO(let v): "ICAO flight \(v)"
+        case .registration(let v): "registration \(v)"
+        case .hex(let v): "hex \(v)"
+        case .flightNumber(let v): "flight number \(v)"
         }
     }
 

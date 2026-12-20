@@ -20,6 +20,9 @@ struct ExploreView: View {
                 map
                 VStack(spacing: 8) {
                     if let notice { noticeView(notice) }
+                    if model.explore == nil && !model.isDemoData && !model.isRefreshingExplore {
+                        noticeView("Tap ↻ to load aircraft in this area (1 AirLabs call).", dismissible: false)
+                    }
                     if let id = selection, let a = model.aircraft(id: id) { infoPanel(a) }
                 }
                 .padding()
@@ -58,7 +61,7 @@ struct ExploreView: View {
         Map(position: $position, selection: $selection) {
             UserAnnotation()
             ForEach(trailIDs, id: \.self) { id in
-                if let pts = model.trails[id], pts.count > 1 {
+                if case let pts = model.trail(for: id), pts.count > 1 {
                     MapPolyline(coordinates: pts.map(\.clLocation))
                         .stroke(id == selection ? Color.accentColor : Color.secondary.opacity(0.6),
                                 style: StrokeStyle(lineWidth: id == selection ? 3 : 1.5, lineCap: .round, lineJoin: .round))
@@ -94,10 +97,10 @@ struct ExploreView: View {
             let r = MKCoordinateRegion(center: c.clLocation, latitudinalMeters: 250_000, longitudinalMeters: 250_000)
             position = .region(r)
             region = r
-            Task { await refresh() }
+            if model.isDemoData { Task { await refresh() } }
         } else if !model.location.isAuthorized && model.location.authorization != .notDetermined {
             didInitialLoad = true
-            Task { await refresh() }
+            if model.isDemoData { Task { await refresh() } }
         }
     }
 
@@ -110,7 +113,7 @@ struct ExploreView: View {
         guard let r = region else { return }
         let outcome = await model.refreshExplore(
             center: Coordinate(latitude: r.center.latitude, longitude: r.center.longitude),
-            latitudeDelta: r.span.latitudeDelta, longitudeDelta: r.span.longitudeDelta)
+            latitudeDelta: r.span.latitudeDelta, longitudeDelta: r.span.longitudeDelta, kind: .manual)
         switch outcome {
         case .zoomInRequired: notice = "Zoom in to refresh — the visible area is too large."
         case .failed: notice = model.exploreError ?? "Refresh failed."
@@ -118,12 +121,14 @@ struct ExploreView: View {
         }
     }
 
-    private func noticeView(_ text: String) -> some View {
+    private func noticeView(_ text: String, dismissible: Bool = true) -> some View {
         HStack {
             Image(systemName: "info.circle")
             Text(text).font(.footnote)
             Spacer()
-            Button { notice = nil } label: { Image(systemName: "xmark") }.accessibilityLabel("Dismiss")
+            if dismissible {
+                Button { notice = nil } label: { Image(systemName: "xmark") }.accessibilityLabel("Dismiss")
+            }
         }
         .padding(10)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))

@@ -19,7 +19,7 @@ struct NearbyView: View {
                         if model.isDemoData { DemoDataBadge() }
                     }
                     ToolbarItem(placement: .topBarTrailing) {
-                        Button { Task { await model.refreshNearby() } } label: {
+                        Button { Task { await model.refreshNearby(.manual) } } label: {
                             if model.isRefreshingNearby { ProgressView() } else { Image(systemName: "arrow.clockwise") }
                         }
                         .disabled(model.isRefreshingNearby || model.location.coordinate == nil)
@@ -39,7 +39,7 @@ struct NearbyView: View {
         .task(id: refreshKey) {
             guard refreshKey != nil else { return }
             fitRadius()
-            await model.refreshNearby()
+            await model.refreshNearby(.automatic)
         }
     }
 
@@ -128,6 +128,9 @@ struct NearbyView: View {
         return HStack {
             FreshnessLabel(date: model.nearby?.fetchedAt, prefix: "Refreshed")
             Spacer()
+            if !model.isDemoData, let q = model.quotaStatus {
+                QuotaChip(status: q)
+            }
             Text("\(f.distance(meters: s.searchRadiusMeters) ?? "") · \(f.altitude(meters: s.minAltitudeMeters) ?? "")–\(f.altitude(meters: s.maxAltitudeMeters) ?? "")")
                 .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
         }
@@ -178,7 +181,7 @@ struct NearbyView: View {
             }
         }
         .listStyle(.insetGrouped)
-        .refreshable { await model.refreshNearby() }
+        .refreshable { await model.refreshNearby(.manual) }
     }
 }
 

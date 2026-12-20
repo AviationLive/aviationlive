@@ -172,3 +172,90 @@ Screenshots/phase1/             Simulator screenshots
 - Trails for real data will have to be built from positions observed across refreshes. AirLabs `/flights` returns no history.
 - Number formatting follows the device locale (for example "25,0 NM" with a decimal comma).
 - A circle crossing the antimeridian produces 2 boxes, which will cost **2 API calls**. This is rare, and the quota manager will count both.
+
+---
+
+## Phase 2 — AirLabs API integration (2026-12-20)
+
+### Confirmed by the user
+- iPhone runs **iOS 27**. The deployment target stays **iOS 18.0**, which runs on 27 and keeps the installed iOS 26 simulators usable.
+- **No paid Apple Developer Program.** Free Personal Team only: no APNs and a roughly 7-day reinstall cycle.
+- AirLabs allowance resets **monthly**. The exact day is unknown, so it is a setting (default day 1), to be matched to the AirLabs dashboard.
+
+### Credential storage: decision and trade-offs
+| Option | Protection | Cost and complexity | Verdict |
+|---|---|---|---|
+| Hardcoded or bundled in the app | None: readable from the .ipa, ends up in Git | — | Rejected |
+| **iOS Keychain** (chosen) | Encrypted by iOS. `AfterFirstUnlockThisDeviceOnly`: never synced to iCloud and not restorable to another device. Entered once in Settings and never displayed again | Free, no infrastructure | **Chosen** |
+| Small backend proxy holding the key | Key never on the phone. The proxy could also cache responses for several devices | Needs hosting, plus its own authentication so it is not an open proxy. Its main benefit (APNs pushes) needs the paid program anyway | Not worth it now. Revisit only together with paid APNs |
+
+Residual risks of the Keychain approach, and the mitigations applied:
+- **The key travels in the URL query, as AirLabs documents.** HTTPS encrypts it in transit. Mitigations:
+  - an ephemeral `URLSession` with `urlCache = nil`, so URLs are never written to disk;
+  - transport errors are rebuilt without `NSURLErrorFailingURL…` (tested);
+  - AirLabs error messages are scrubbed of the key (tested);
+  - no `print`, `NSLog` or `Logger` anywhere in the code (scanned).
+- **A jailbroken device or a debugger attached to the app could read the key.** This is acceptable for a private single-user app on your own phone.
+- AirLabs also documents a form-POST style of passing the key, which would keep it out of URLs. This is not used yet because POST support on `/flights` is unverified. To be evaluated with a real key.
+
+### What was implemented
+**Core (`AviationCore`, unit-tested):**
+- `AirLabsModels.swift`:
+  - Tolerant DTOs for `/flights` and `/flight`: numbers accepted as strings, blanks become nil, malformed rows are skipped instead of failing the whole list.
+  - Accepts both the `{"response": …}` envelope and a bare payload.
+  - Rows without a valid position are dropped.
+  - **Units are kept canonical** (alt m, speed km/h) and converted only at display time.
+  - `FlightDetail` holds the full model, manufacturer, scheduled, estimated and actual times. Times come from `*_ts`, falling back to `*_utc`; the local-time fields are never used.
+  - `arrivalForCountdown` uses the *estimated* arrival, then the scheduled arrival (flagged as scheduled), and otherwise reports nothing. **It never computes an ETA from speed and distance.**
+- `AirLabsError.swift`: every documented code is mapped (`unknown_api_key`, `expired_api_key`, `minute_limit_exceeded`, `hour_limit_exceeded`, `month_limit_exceeded`, `wrong_params`, `unknown_method`, `internal_error`), plus unknown codes, HTTP status, network, invalid JSON, quota and missing key. `not_found` means an empty result, not an error.
+- `Quota.swift`:
+  - `QuotaManager` actor with a persistent ledger (JSON in Application Support, file-protected).
+  - **Each call is counted *before* it is sent.** Failures stay counted and are also tallied separately.
+  - Usage is tracked per day, per period (configurable reset day), per endpoint, and split into automatic and manual.
+  - Limits: daily, automatic share and monthly, with the monthly limit **clamped to 1,000**.
+  - AirLabs rate-limit errors pause requests: minute 65 s, hour 1 h, month until the reset date.
+  - Calls used outside the app can be entered so the count matches the AirLabs dashboard.
+  - `RefreshPolicy` decides whether an automatic refresh is worthwhile (interval elapsed, or moved more than radius/3).
+- `AirLabsClient.swift` (actor):
+  - HTTPS only. `/flights` sends `bbox` plus a minimal `_fields` list; queries by hex, registration, flight IATA, ICAO or number; `/flight` by IATA or ICAO.
+  - Cached for 60 s (area), 2 min (query) and 10 min (detail).
+  - **Identical concurrent requests are merged.** A batch of antimeridian boxes is quota-checked as a whole before anything is sent.
+  - After a key rejection, no further requests are sent until a new key is saved.
+- `Trails.swift`: builds trails from positions observed across refreshes (de-jittered, capped, expiring).
+
+**App:**
+- `KeychainStore`: save, read and delete; shape check before saving.
+- `AirLabsAircraftDataSource`: wraps the client.
+- `AppModel`:
+  - Switches between demo and real data (real data needs a key *and* demo turned off).
+  - **Automatic Nearby loads are skipped while the last result is fresh** (refresh interval default 5 min, or movement past radius/3). The refresh button and pull-to-refresh are manual.
+  - Explore on real data **makes no automatic call**: it waits for ↻ and shows a "1 AirLabs call" hint.
+  - Online search is one manual call. Flight details are one manual call, cached, and discarded if AirLabs returns a different airframe (hex mismatch).
+- UI:
+  - Settings → AirLabs: key entry (secure field, never displayed after saving), remove with confirmation, demo toggle.
+  - Settings → API usage: used/1,000 with a percentage bar, remaining, today, automatic today, per endpoint, failed calls, pause reason, reset date, correction for calls used elsewhere, and the limits.
+  - Nearby shows a "N left today" chip on real data.
+  - Search has an AirLabs section with the parameter chosen automatically.
+  - Detail view has a schedule section with a "Load flight details · 1 call" button, a live countdown (`Text(timerInterval:)`) and gates.
+
+### Default budget
+- 30 calls/day total, of which 20 are automatic and 10 are reserved for manual use. Monthly cap 950 (50 kept as margin under the 1,000 plan).
+- At the default 5-minute interval, 20 automatic calls cover about 1 h 40 min of active tracking a day. Phase 3 will make the tracking interval and budget explicit.
+
+### Verification
+- **`swift test`: 48 / 48 pass** (20 from Phase 1 plus 28 new), all against sample responses and a fake transport. They cover:
+  - decoding, including units, strings-as-numbers, bad rows, envelope and bare payload, invalid JSON, `not_found`, missing arrival times, and the scheduled-only countdown
+  - request shape (HTTPS host and path, bbox order SW lat, SW lng, NE lat, NE lng, `_fields`, the query parameters)
+  - caching, merging of concurrent identical requests, no request without a key, antimeridian batch refusal
+  - every documented error code, with each call counted and failures counted
+  - key-rejected lockout and recovery, minute pause and resume, month pause until reset, HTTP 503
+  - **no key in network error text**, and key scrubbed from server messages
+  - quota: daily, automatic and manual split, **monthly cap stops at exactly 1,000 calls**, external usage, period boundaries, new period resets, persistence across instances
+- Simulator build succeeds; the app launches in demo mode with no faults in the log.
+- Source scan: no logging calls, no `http://` URLs, no key-like literals, no App Transport Security exceptions.
+
+### Not yet verified (needs the real key or a device)
+- **The real AirLabs response format**: envelope, field presence on the user's plan, and whether `alt` and `speed` really are m and km/h. The fixtures follow the documentation only.
+- Whether AirLabs counts `not_found` responses as calls. Counted conservatively.
+- Keychain read/write on a device or simulator (code path not run yet).
+- Tap-driven UI: saving the key, search, loading details.

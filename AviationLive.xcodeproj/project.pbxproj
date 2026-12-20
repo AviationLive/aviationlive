@@ -11,6 +11,7 @@
 		0E5A4D56CAB241F92F6A82DC /* LocationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = ED8BC8408D7A20E09C13A59D /* LocationService.swift */; };
 		1A15D851C0E0235B54E31B27 /* ExploreView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D49A620B9023B9F785AE7731 /* ExploreView.swift */; };
 		257DD37711BB64D13F157A2F /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 991F820C321D475FD67F6F71 /* Assets.xcassets */; };
+		26210A59400B45F0A893D9C5 /* KeychainStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 312E994A76672716F3642456 /* KeychainStore.swift */; };
 		36E8C0AAA2FD828C9953E220 /* SharedViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8138E50B36C186C4229C9C00 /* SharedViews.swift */; };
 		54761CFD4BEABC9867C364ED /* AviationCore in Frameworks */ = {isa = PBXBuildFile; productRef = B6BA0BE937C64129911574E9 /* AviationCore */; };
 		79731B0AEDB8920D7B1E13B0 /* AircraftDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 503037AFAB13ED9B5D6534C9 /* AircraftDetailView.swift */; };
@@ -19,12 +20,15 @@
 		B847378C932B93E25F83C742 /* SearchView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0742722DD6046DAABB8C747 /* SearchView.swift */; };
 		BEEAD219C576A159CD3D9EC5 /* NearbyView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2835A50F0FF28A21C9BB5050 /* NearbyView.swift */; };
 		D2E9339DF224BBE9B258426B /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F25FA799707708D57D6CF0A /* AppModel.swift */; };
+		ECE1D50B11134598FEE17532 /* AirLabsSettingsSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3D432961E0C11F9921E284E4 /* AirLabsSettingsSection.swift */; };
 		EE4AB34D31D71956561759EA /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F97D5703759AEA46DECDD4C8 /* SettingsView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
 		09B43B0B575C8587DDA6EA07 /* AviationLive.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = AviationLive.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		2835A50F0FF28A21C9BB5050 /* NearbyView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NearbyView.swift; sourceTree = "<group>"; };
+		312E994A76672716F3642456 /* KeychainStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeychainStore.swift; sourceTree = "<group>"; };
+		3D432961E0C11F9921E284E4 /* AirLabsSettingsSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AirLabsSettingsSection.swift; sourceTree = "<group>"; };
 		503037AFAB13ED9B5D6534C9 /* AircraftDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AircraftDetailView.swift; sourceTree = "<group>"; };
 		5F25FA799707708D57D6CF0A /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
 		6A01EA0BB02F949542AE83FE /* AircraftDataSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AircraftDataSource.swift; sourceTree = "<group>"; };
@@ -55,6 +59,7 @@
 		19B423D671112DA0060B8D03 /* Settings */ = {
 			isa = PBXGroup;
 			children = (
+				3D432961E0C11F9921E284E4 /* AirLabsSettingsSection.swift */,
 				F97D5703759AEA46DECDD4C8 /* SettingsView.swift */,
 			);
 			path = Settings;
@@ -64,6 +69,7 @@
 			isa = PBXGroup;
 			children = (
 				6A01EA0BB02F949542AE83FE /* AircraftDataSource.swift */,
+				312E994A76672716F3642456 /* KeychainStore.swift */,
 				ED8BC8408D7A20E09C13A59D /* LocationService.swift */,
 			);
 			path = Services;
@@ -237,11 +243,13 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				ECE1D50B11134598FEE17532 /* AirLabsSettingsSection.swift in Sources */,
 				8910A914D6A4C8DAC954EBA4 /* AircraftDataSource.swift in Sources */,
 				79731B0AEDB8920D7B1E13B0 /* AircraftDetailView.swift in Sources */,
 				D2E9339DF224BBE9B258426B /* AppModel.swift in Sources */,
 				B2BE2372CCB26F7C0AA3D65A /* AviationLiveApp.swift in Sources */,
 				1A15D851C0E0235B54E31B27 /* ExploreView.swift in Sources */,
+				26210A59400B45F0A893D9C5 /* KeychainStore.swift in Sources */,
 				0E5A4D56CAB241F92F6A82DC /* LocationService.swift in Sources */,
 				BEEAD219C576A159CD3D9EC5 /* NearbyView.swift in Sources */,
 				0B2985B18552BD4531767BA9 /* RootView.swift in Sources */,

@@ -193,3 +193,20 @@ struct ModelTests {
         #expect(!MockAircraftFactory.trails(around: anchor, at: t).isEmpty)
     }
 }
+
+@Suite("Trails")
+struct TrailTests {
+    @Test func accumulatesDedupesAndExpires() {
+        var acc = TrailAccumulator()
+        let t0 = Date(timeIntervalSince1970: 1_000_000)
+        let p0 = Coordinate(latitude: 60, longitude: 25)
+        func plane(_ c: Coordinate, _ t: Date) -> Aircraft { Aircraft(hex: "a", coordinate: c, updated: t) }
+        acc.ingest([plane(p0, t0)], at: t0)
+        acc.ingest([plane(p0, t0)], at: t0.addingTimeInterval(30))                       // same signal: ignored
+        acc.ingest([plane(Geo.destination(from: p0, bearingDegrees: 90, distanceMeters: 50), t0.addingTimeInterval(60))], at: t0.addingTimeInterval(60)) // jitter
+        acc.ingest([plane(Geo.destination(from: p0, bearingDegrees: 90, distanceMeters: 5_000), t0.addingTimeInterval(120))], at: t0.addingTimeInterval(120))
+        #expect(acc.coordinates(for: "hex:a").count == 2)
+        acc.ingest([], at: t0.addingTimeInterval(4 * 3600))
+        #expect(acc.coordinates(for: "hex:a").isEmpty)
+    }
+}
