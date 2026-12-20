@@ -148,6 +148,12 @@ public struct FlightDetail: Codable, Hashable, Sendable {
         public var scheduled, estimated, actual: Date?
         public var delayMinutes: Int?
         public var code: String? { iata ?? icao }
+
+        public init(iata: String? = nil, icao: String? = nil, terminal: String? = nil, gate: String? = nil, baggage: String? = nil,
+                    scheduled: Date? = nil, estimated: Date? = nil, actual: Date? = nil, delayMinutes: Int? = nil) {
+            self.iata = iata; self.icao = icao; self.terminal = terminal; self.gate = gate; self.baggage = baggage
+            self.scheduled = scheduled; self.estimated = estimated; self.actual = actual; self.delayMinutes = delayMinutes
+        }
     }
 
     public var flightIATA, flightICAO, flightNumber: String?
@@ -166,6 +172,20 @@ public struct FlightDetail: Codable, Hashable, Sendable {
     public var fetchedAt: Date
 
     public var flightStatus: FlightStatus { FlightStatus(raw: status) }
+
+    public init(flightIATA: String? = nil, flightICAO: String? = nil, flightNumber: String? = nil,
+                airlineIATA: String? = nil, airlineICAO: String? = nil, registration: String? = nil, hex: String? = nil,
+                aircraftICAO: String? = nil, model: String? = nil, manufacturer: String? = nil, msn: String? = nil,
+                engine: String? = nil, engineCount: Int? = nil, builtYear: Int? = nil, ageYears: Double? = nil,
+                departure: Endpoint, arrival: Endpoint, durationMinutes: Int? = nil, status: String? = nil,
+                position: Aircraft? = nil, fetchedAt: Date) {
+        self.flightIATA = flightIATA; self.flightICAO = flightICAO; self.flightNumber = flightNumber
+        self.airlineIATA = airlineIATA; self.airlineICAO = airlineICAO; self.registration = registration; self.hex = hex
+        self.aircraftICAO = aircraftICAO; self.model = model; self.manufacturer = manufacturer; self.msn = msn
+        self.engine = engine; self.engineCount = engineCount; self.builtYear = builtYear; self.ageYears = ageYears
+        self.departure = departure; self.arrival = arrival; self.durationMinutes = durationMinutes; self.status = status
+        self.position = position; self.fetchedAt = fetchedAt
+    }
 
     /// Arrival time to count down to. Only real AirLabs times are used — never a speed/distance estimate.
     /// `isEstimate == false` means only the scheduled time is known, and the UI must say so.

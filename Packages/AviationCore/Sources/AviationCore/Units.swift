@@ -97,7 +97,11 @@ public struct AviationFormatter: Sendable {
 
     public func altitude(meters: Double?) -> String? {
         guard let meters, meters.isFinite else { return nil }
-        return "\(number(UnitConversion.altitude(meters: meters, to: altitudeUnit).rounded(), fractionDigits: 0)) \(altitudeUnit.symbol)"
+        // AirLabs reports whole metres; converting to feet would show false precision (e.g. 37,001 ft).
+        // Feet are shown in 25 ft steps (the resolution of transponder altitude reports).
+        let value = UnitConversion.altitude(meters: meters, to: altitudeUnit)
+        let shown = altitudeUnit == .feet ? (value / 25).rounded() * 25 : value.rounded()
+        return "\(number(shown, fractionDigits: 0)) \(altitudeUnit.symbol)"
     }
 
     public func speed(kmh: Double?) -> String? {

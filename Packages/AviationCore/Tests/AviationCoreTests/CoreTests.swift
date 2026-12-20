@@ -31,6 +31,9 @@ struct UnitTests {
     @Test func formatting() {
         let f = AviationFormatter(locale: Locale(identifier: "en_US"))
         #expect(f.altitude(meters: 10_668) == "35,000 ft")
+        #expect(f.altitude(meters: 11_278) == "37,000 ft")    // 37,001.3 ft → 25 ft steps
+        #expect(f.altitude(meters: 1_067) == "3,500 ft")
+        #expect(AviationFormatter(altitudeUnit: .meters, locale: Locale(identifier: "en_US")).altitude(meters: 11_278) == "11,278 m")
         #expect(f.speed(kmh: 926) == "500 kt")
         #expect(f.distance(meters: 1852 * 12.34) == "12.3 NM")
         #expect(f.distance(meters: 1852 * 250) == "250 NM")

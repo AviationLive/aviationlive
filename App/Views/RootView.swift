@@ -6,6 +6,14 @@ struct RootView: View {
     @State private var tab: AppTab = .initial
 
     var body: some View {
+        #if DEBUG
+        if LiveActivityGallery.isRequested { LiveActivityGallery() } else { tabs }
+        #else
+        tabs
+        #endif
+    }
+
+    private var tabs: some View {
         TabView(selection: $tab) {
             Tab("Nearby", systemImage: "location.viewfinder", value: .nearby) { NearbyView() }
             Tab("Explore", systemImage: "map", value: .explore) { ExploreView() }

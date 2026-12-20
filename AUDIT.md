@@ -373,3 +373,58 @@ At a 5-minute interval, the 20-call automatic share covers about 1 h 40 min of f
   - Return to automatic
 - `simctl` could not reach CoreSimulatorService while DeviceHub was starting, so the on-disk call counter could not be read.
 - Tracking scheduled (not yet airborne) flights is not supported. The schedule is shown instead.
+
+## Phase 5 — Live Activity and Dynamic Island (2026-12-20)
+
+### Implemented
+- **`FlightActivityState`** (AviationCore): the activity's content, built only from known data.
+  - Title prefers the AirLabs model name ("Airbus A350-900") over the ICAO type code.
+  - Operator comes from a curated ICAO→name table (`AirlineDirectory`, about 55 airlines) because `/flight` has no airline name. If the airline is unknown, the text says "Operator unavailable" rather than guessing.
+  - Remaining time comes **only** from AirLabs' estimated arrival, falling back to scheduled arrival, which is labelled "left (scheduled)". It is never computed from speed and distance.
+  - Encoded size is under 1 KB (limit 4 KB); this is tested.
+- **Widget extension `AviationLiveWidgets`** (new XcodeGen target, embedded in the app) with `ActivityConfiguration`:
+  - **Lock Screen / banner** (also the presentation on iPhones without Dynamic Island). Left side: type, operator, registration; then ALT and GS; then route `HEL → JFK` and the countdown with "remaining". Right half: photo area, a clean illustration until Phase 6, with the last-position time and a DEMO tag overlaid. Photos will use fill-and-crop, so they are never stretched.
+  - **Dynamic Island, compact:** heading-rotated airplane glyph and a countdown timer, or the callsign when no arrival time is known.
+  - **Dynamic Island, minimal:** the glyph.
+  - **Dynamic Island, expanded:** type and operator, altitude and speed, a large route, the remaining time, and the status (DEMO, update time, signal lost).
+  - **States:** missing data shown as "unavailable", signal lost (orange), ended ("Landed hh:mm"), and stale (clock badge, from `context.isStale`).
+- **Countdown format.** A system-rendered timer with minute precision, e.g. "1 hour, 42 minutes". It keeps ticking with **no app updates**. An exact "1h 42m" string would need an update every minute, which is impossible while the app is closed. Four SwiftUI formats were compared on screen; the relative "in 2 hours" format was rejected as too coarse.
+- **`LiveActivityController`** (app): local ActivityKit updates only (`pushType: nil`).
+  - Adopts an activity left from the previous launch and ends duplicates.
+  - Starts only in the foreground, with a new activity per aircraft.
+  - Re-sends content only when it changes.
+  - `staleDate` is the last position time + 2 × refresh interval + 60 s, capped at the arrival time.
+  - When a flight ends, the final state stays on the Lock Screen for 30 minutes, then iOS removes it.
+  - Stop, turning the setting off, or switching the data source ends the activity immediately.
+- **Model:** each change to tracking, details or settings triggers a serialised sync. Each new target gets **one** details call for its model name and arrival time:
+  - automatic targets are charged to the automatic budget, and only when Live Activities are enabled;
+  - demo data costs nothing.
+- **Demo data** now returns synthetic flight details (model name, an arrival time stable within the hour), so the activity is complete in demo mode. Everything stays tagged DEMO.
+- **Settings:** iOS permission status, the last start error, and a footer explaining the update limits.
+- **Altitude display:** feet are rounded to 25 ft steps. AirLabs reports whole metres, so 11,278 m previously showed a falsely precise "37,001 ft". Metres are unchanged.
+- DEBUG `-liveActivityGallery` launch argument renders the real views at system sizes for screenshots.
+
+### Update behaviour (honest limits)
+- No push updates: the free Personal Team has no APNs. Content updates only while Aviation Live is open (every refresh interval, 5 min by default).
+- While the app is closed, the countdown keeps running (rendered by the system), and after two missed refreshes the activity shows as stale. The app never claims second-by-second updates.
+- iOS limits: active for 8 h, then up to 4 h on the Lock Screen.
+
+### Bugs found and fixed during verification
+- **"remaining" disappeared.** `ViewThatFits` fell back to the countdown alone because the line was too long. Fixed by putting "remaining" on its own line under the countdown.
+- **Activity restarted on every launch.** Automatic targets are not restored, so the first sync saw "no target" and ended the adopted activity, then started a new one 3 s later. Fixed: until automatic tracking has evaluated fresh data, the existing activity is kept. Verified in the `liveactivitiesd` log: after a relaunch the activity was only *updated* (no Ending/Starting).
+- Swift 6 `sending` errors on `Activity` (not Sendable). Fixed with local `nonisolated(unsafe)` copies; ActivityKit's update and end calls are thread-safe.
+
+### Verification
+- `swift test`: **70 / 70 pass**, including `ActivityStateTests` (title preference, operator lookup, arrival handling, ended text, size) and the new altitude rounding cases.
+- Simulator build: BUILD SUCCEEDED, no Swift warnings. `AviationLiveWidgets.appex` is embedded with extension point `com.apple.widgetkit-extension`; `NSSupportsLiveActivities` is true.
+- Simulator run, **demo data on** (checked in the app's preferences before launching, so no API calls were made): the `liveactivitiesd` log shows *Starting activity* for the app, an update when the details arrive, and adoption across a relaunch.
+- Screenshots in `Screenshots/phase5/`:
+  - `gallery.png`: Lock Screen with full, sparse and signal-lost data, and the expanded island
+  - `app-tracking.png`: AUTO tracking in demo mode
+  - `settings.png`
+- Source scan: no logging calls, no `http://`, no key-like literals.
+
+### Not verified, and why
+- **The real Dynamic Island and Lock Screen could not be captured.** `simctl io screenshot` does not include the island cut-out or system overlays, and locking the simulator needs UI interaction. The gallery renders the same view code at the documented sizes; the real system chrome (padding, corner radius) will differ slightly.
+- **Not tested on the iPhone 15 Pro.** Deploying with the free Personal Team needs Xcode signing set up by the user. The device is the real test of whether the island looks right.
+- Unknown airlines show "Operator unavailable". A broader airline list is possible later, either curated or from AirLabs `/airlines` at 1 call, cached.

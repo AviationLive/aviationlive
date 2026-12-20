@@ -19,6 +19,8 @@ final class AppModel {
             let clean = settings.sanitized()
             if clean != settings { settings = clean; return }
             SettingsStore.save(settings)
+            if oldValue.liveActivityEnabled != settings.liveActivityEnabled || oldValue.altitudeUnit != settings.altitudeUnit
+                || oldValue.speedUnit != settings.speedUnit { syncLiveActivity() }
             if oldValue.useMockData != settings.useMockData { dataSourceChanged() }
             if oldValue.automaticTrackingEnabled != settings.automaticTrackingEnabled {
                 tracking.setAutomaticEnabled(settings.automaticTrackingEnabled, now: .now)
@@ -56,13 +58,26 @@ final class AppModel {
     private(set) var nearbyError: String?
     private(set) var exploreError: String?
     /// Flight details by flight identifier (IATA or ICAO), cached for the session.
-    private(set) var flightDetails: [String: FlightDetail] = [:]
+    private(set) var flightDetails: [String: FlightDetail] = [:] {
+        didSet { syncLiveActivity() }
+    }
 
     // MARK: Tracking
     var selectedAircraftID: String?
     private(set) var tracking = TrackingEngine() {
-        didSet { if tracking.snapshot != oldValue.snapshot { TrackingStore.save(tracking.snapshot) } }
+        didSet {
+            if tracking.snapshot != oldValue.snapshot { TrackingStore.save(tracking.snapshot) }
+            if let t = tracking.target?.aircraft, t.id != oldValue.target?.aircraft.id, detail(for: t) == nil {
+                // One details call per new target (model name, arrival time for the Live Activity).
+                // Automatic targets use the automatic budget; demo data costs nothing.
+                let kind: RequestKind = tracking.mode == .manual ? .manual : .automatic
+                if settings.liveActivityEnabled || tracking.mode == .manual { Task { await loadDetail(for: t, kind: kind) } }
+            }
+            syncLiveActivity()
+        }
     }
+    let liveActivities = LiveActivityController()
+    private(set) var liveActivityError: String?
     /// Why automatic polling is currently not running (nil while polling normally).
     private(set) var pollingPausedReason: String?
     /// When the polling loop plans its next refresh.
@@ -92,6 +107,7 @@ final class AppModel {
         tracking = TrackingEngine(restoring: TrackingStore.load(), automaticEnabled: settings.automaticTrackingEnabled, now: .now)
         if tracking.mode == .manual { lastManualFetch = tracking.target?.lastSeenAt }
         Task { await refreshQuotaStatus() }
+        syncLiveActivity()
     }
 
     // MARK: API key
@@ -122,6 +138,7 @@ final class AppModel {
     }
 
     private func dataSourceChanged() {
+        trackingEvaluated = true
         tracking.stop(automaticEnabled: settings.automaticTrackingEnabled, now: .now)
         nearby = nil
         explore = nil
@@ -299,11 +316,10 @@ final class AppModel {
         landingCheckDone = nil
         // Free: if the area data contains it, refresh from that.
         applyRankingToTracking()
-        // One details call for schedule, model and arrival time (cached; skipped on demo data).
-        if detail(for: aircraft) == nil, !isDemoData { Task { await loadDetail(for: aircraft, kind: .manual) } }
     }
 
     func stopTracking() {
+        trackingEvaluated = true
         tracking.stop(automaticEnabled: settings.automaticTrackingEnabled, now: .now)
         lastManualFetch = nil
         applyRankingToTracking()
@@ -312,6 +328,7 @@ final class AppModel {
     /// Feeds the latest successful nearby result to the tracker.
     private func applyRankingToTracking() {
         guard let nearby, location.coordinate != nil else { return }
+        trackingEvaluated = true
         tracking.update(with: rankedNearby, criteria: settings.filterCriteria, now: nearby.fetchedAt)
         if tracking.mode == .automatic {
             consecutiveEmptyRefreshes = tracking.target == nil ? consecutiveEmptyRefreshes + 1 : 0
@@ -369,6 +386,37 @@ final class AppModel {
             }
         } catch {
             detailErrors[key] = error.localizedDescription
+        }
+    }
+
+    // MARK: Live Activity
+
+    private var liveActivityTask: Task<Void, Never>?
+    /// False until automatic tracking has evaluated fresh data after launch. Automatic targets are not restored,
+    /// so without this the activity left from the last session would be ended and restarted on every launch.
+    private var trackingEvaluated = false
+
+    /// Current Live Activity content, built only from known data.
+    var liveActivityState: FlightActivityState? {
+        guard let t = tracking.target else { return nil }
+        return FlightActivityState.make(target: t, detail: detail(for: t.aircraft), isManual: tracking.mode == .manual,
+                                        isDemo: isDemoData, altitudeUnit: settings.altitudeUnit, speedUnit: settings.speedUnit)
+    }
+
+    /// Serialised so updates arrive in order.
+    private func syncLiveActivity() {
+        if tracking.target == nil, tracking.mode == .automatic, !trackingEvaluated, settings.liveActivityEnabled { return }
+        let targetID = tracking.target?.aircraft.id
+        let state = liveActivityState
+        let enabled = settings.liveActivityEnabled
+        // Content goes stale after two missed refresh intervals.
+        let staleAfter = TimeInterval(settings.autoRefreshIntervalSeconds) * 2 + 60
+        let previous = liveActivityTask
+        liveActivityTask = Task { [weak self] in
+            await previous?.value
+            guard let self else { return }
+            await self.liveActivities.sync(targetID: targetID, state: state, enabled: enabled, staleAfter: staleAfter)
+            self.liveActivityError = self.liveActivities.lastError
         }
     }
 

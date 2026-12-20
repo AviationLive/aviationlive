@@ -24,8 +24,11 @@ targets:
       - path: App
         excludes:
           - "**/*.md"
+      - path: Shared
     dependencies:
       - package: AviationCore
+      - target: AviationLiveWidgets
+        embed: true
     info:
       path: App/Info.plist
       properties:
@@ -35,6 +38,7 @@ targets:
         UIApplicationSupportsIndirectInputEvents: true
         NSLocationWhenInUseUsageDescription: "Aviation Live uses your location to find aircraft near you and measure their distance."
         ITSAppUsesNonExemptEncryption: false
+        NSSupportsLiveActivities: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.aviationlive.private.AviationLive
@@ -42,6 +46,27 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         ENABLE_PREVIEWS: YES
+  AviationLiveWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Widgets
+      - path: Shared
+    dependencies:
+      - package: AviationCore
+      - sdk: SwiftUI.framework
+      - sdk: WidgetKit.framework
+    info:
+      path: Widgets/Info.plist
+      properties:
+        CFBundleDisplayName: Aviation Live
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.aviationlive.private.AviationLive.Widgets
+        TARGETED_DEVICE_FAMILY: "1"
+        SKIP_INSTALL: YES
 schemes:
   AviationLive:
     build:

@@ -53,5 +53,8 @@ actor DemoAircraftDataSource: AircraftDataSource {
 
     func search(_ query: FlightQuery, policy: QuotaPolicy) async throws -> [Aircraft] { [] }
 
-    func flightDetail(_ id: FlightIdentifier, kind: RequestKind, policy: QuotaPolicy) async throws -> FlightDetail? { nil }
+    func flightDetail(_ id: FlightIdentifier, kind: RequestKind, policy: QuotaPolicy) async throws -> FlightDetail? {
+        try await Task.sleep(for: .milliseconds(250))
+        return MockAircraftFactory.detail(for: id, around: anchor ?? Coordinate(latitude: 0, longitude: 0))
+    }
 }
