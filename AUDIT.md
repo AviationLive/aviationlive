@@ -319,3 +319,57 @@ At a 5-minute interval, the 20-call automatic share covers about 1 h 40 min of f
 - Real AirLabs data (waiting for the key in the simulator).
 - Long-running behaviour (several refresh cycles, signal loss, release) in the live app. The logic is covered by unit tests only.
 - Manual tracking of an aircraft *outside* the Nearby area: it is shown as "signal lost" after the next refresh, because Nearby data does not contain it. **Phase 4** will update manual targets with their own query (hex or flight).
+
+---
+
+## Phase 4 — Manual flight tracking (2026-12-20)
+
+### User feedback
+- Real key tested by the user in the simulator: "it works".
+- The simulator showing Finland comes from `simctl location set 60.2055,24.6559`, which I applied in Phase 1 for screenshots. It is not app behaviour. Change it in DeviceHub's location setting or with `xcrun simctl location <device> clear`.
+
+### Implemented
+- **Manual target refresh by its own query.** In manual mode the polling loop sends one `/flights?hex=` request per interval (falling back to flight ICAO, IATA or registration), **instead of** the area request. Tracking works wherever the flight is, and an interval costs 1 call even if the area would need 2.
+  - It is counted as *automatic* (timed) usage, so it stays within the automatic share.
+  - A failed query is not treated as absence.
+- **Engine (core):**
+  - `updateManualTarget(found:)` counts misses from the targeted query only. Absence from *area* data no longer affects a manual target, because it may simply be elsewhere.
+  - Area data still refreshes it at no cost when it happens to contain it.
+- **Endings, explained to the user:**
+  - status `landed` in the live data → "tracking ended: landed";
+  - after **2 misses**, one `/flight` check (once per loss episode, only if within budget): if AirLabs reports `landed`, the flight is ended with its actual or estimated arrival time;
+  - no position for **30 min** → "no position from AirLabs since hh:mm. It may have landed or left coverage."
+
+  An ended target **stays visible** (not replaced by automatic tracking) and polling for it stops. "Return to automatic" or "Stop tracking" clears it.
+- **Starting manual tracking:**
+  - from Explore (info panel), from any detail sheet ("Track this flight"), and now **directly from AirLabs search results** (Track button per row);
+  - on start, one `/flight` details call (manual, cached 10 min, real data only), which provides the model, schedule and estimated arrival for Phase 5.
+- **Schedule lookup in Search:** when a flight-number search finds no live aircraft, "Check schedule · 1 call" shows status, route and departure and arrival times. Such flights cannot be tracked until airborne, and the UI says so.
+- **Persistence:**
+  - `TrackingSnapshot` (mode plus manual target) is saved to UserDefaults on every change and restored on launch. Manual targets older than **12 h** are discarded, and the app falls back to automatic or off.
+  - Automatic targets are not persisted; they are re-chosen from fresh data.
+- **Tracking card:** shows "Tracking ended: …"; the button reads "Return to automatic" or "Stop tracking" depending on the setting.
+
+### Call cost of manual tracking (defaults)
+- 1 call on Track (details), then 1 call per 5 min while the app is open.
+- At most 1 extra call per loss episode for the landing check.
+
+### Verification
+- `swift test`: **65 / 65 pass**. New tests:
+  - targeted update, miss, reacquire
+  - ended after 30 min without position; ended targets ignore further data and are not replaced
+  - ended on `landed` status
+  - ended from flight details, then stop returns to automatic
+  - snapshot round trip: restore when fresh, discard when older than 12 h, automatic targets not persisted
+  - the manual-priority test was updated for the new rule (area absence does not count)
+- Simulator build (`generic/platform=iOS Simulator`): BUILD SUCCEEDED, no Swift warnings.
+
+### Not verified, and why
+- **Not run in the simulator this phase.** The user's real key is saved there with demo data off, so every launch costs at least 1 real call. I did not spend the user's quota without asking.
+- To check by hand:
+  - Track from Search
+  - card shows MANUAL
+  - kill and relaunch: still MANUAL with the same flight
+  - Return to automatic
+- `simctl` could not reach CoreSimulatorService while DeviceHub was starting, so the on-disk call counter could not be read.
+- Tracking scheduled (not yet airborne) flights is not supported. The schedule is shown instead.

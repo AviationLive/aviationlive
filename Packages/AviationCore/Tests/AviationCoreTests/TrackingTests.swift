@@ -113,10 +113,10 @@ struct TrackingTests {
         let t1 = t0.addingTimeInterval(60)
         e.update(with: rank([plane("a", km: 1, at: t1), plane("m", km: 85, alt: 400, at: t1)]), criteria: criteria, now: t1)
         #expect(e.target?.aircraft.hex == "m")
-        // Missing many times: still the manual target, flagged as lost signal.
+        // Absent from area data many times: unaffected (the flight may simply be elsewhere).
         var t = t1
         for _ in 0..<5 { t = t.addingTimeInterval(120); e.update(with: rank([plane("a", km: 1, at: t)]), criteria: criteria, now: t) }
-        #expect(e.target?.aircraft.hex == "m" && e.target?.isSignalLost == true)
+        #expect(e.target?.aircraft.hex == "m" && e.target?.isSignalLost == false)
         // Toggling automatic off/on does not touch manual mode.
         e.setAutomaticEnabled(false, now: t)
         #expect(e.mode == .manual)
@@ -146,5 +146,72 @@ struct TrackingTests {
         #expect(PollingSchedule.delay(baseInterval: 300, consecutiveEmptyRefreshes: 2, lastFetch: now, now: now) == 600)
         #expect(PollingSchedule.delay(baseInterval: 300, consecutiveEmptyRefreshes: 9, lastFetch: now, now: now) == 1_200)
         #expect(PollingSchedule.delay(baseInterval: 300, consecutiveEmptyRefreshes: 0, lastFetch: now.addingTimeInterval(-400), now: now) == 0)
+    }
+
+    // MARK: Manual targets (Phase 4)
+
+    @Test func manualTargetedQueryUpdatesAndCountsMisses() {
+        var e = TrackingEngine()
+        e.trackManually(plane("m", km: 300), now: t0)
+        let t1 = t0.addingTimeInterval(300)
+        e.updateManualTarget(found: plane("m", km: 290, at: t1), now: t1)
+        #expect(e.target?.lastSeenAt == t1 && e.target?.missedRefreshes == 0)
+        let t2 = t1.addingTimeInterval(300)
+        e.updateManualTarget(found: nil, now: t2)
+        #expect(e.target?.isSignalLost == true && e.lastEvent == .signalLost(callsign: "M"))
+        let t3 = t2.addingTimeInterval(300)
+        e.updateManualTarget(found: plane("m", km: 280, at: t3), now: t3)
+        #expect(e.lastEvent == .reacquired(callsign: "M") && e.target?.isActive == true)
+    }
+
+    @Test func manualEndsAfterLongDisappearance() {
+        var e = TrackingEngine()
+        e.trackManually(plane("m", km: 10), now: t0)
+        var t = t0
+        for _ in 0..<6 { t = t.addingTimeInterval(300); e.updateManualTarget(found: nil, now: t) }   // 30 min
+        #expect(e.target?.isActive == true)
+        t = t.addingTimeInterval(300)
+        e.updateManualTarget(found: nil, now: t)
+        #expect(e.target?.ended == .disappeared(lastSeen: t0))
+        #expect(e.mode == .manual && e.target?.aircraft.hex == "m")   // kept visible, not replaced
+        // Ended targets ignore further data.
+        e.updateManualTarget(found: plane("m", km: 5, at: t), now: t)
+        #expect(e.target?.isActive == false)
+    }
+
+    @Test func manualLandedEnds() {
+        var e = TrackingEngine()
+        e.trackManually(plane("m", km: 10), now: t0)
+        let t1 = t0.addingTimeInterval(60)
+        e.updateManualTarget(found: plane("m", km: 2, alt: 0, at: t1, status: "landed"), now: t1)
+        #expect(e.target?.ended == .landed(arrival: nil))
+        if case .ended(let c, _)? = e.lastEvent { #expect(c == "M") } else { Issue.record("expected ended event") }
+    }
+
+    @Test func endManualFromFlightDetails() {
+        var e = TrackingEngine()
+        e.trackManually(plane("m", km: 10), now: t0)
+        let arrival = t0.addingTimeInterval(1_000)
+        e.endManual(.landed(arrival: arrival), now: t0.addingTimeInterval(2_000))
+        #expect(e.target?.ended == .landed(arrival: arrival))
+        e.stop(automaticEnabled: true, now: t0)
+        #expect(e.mode == .automatic && e.target == nil)
+    }
+
+    @Test func snapshotRestore() throws {
+        var e = TrackingEngine()
+        e.trackManually(plane("m", km: 10), now: t0)
+        let data = try JSONEncoder().encode(e.snapshot)
+        let snap = try JSONDecoder().decode(TrackingSnapshot.self, from: data)
+        let restored = TrackingEngine(restoring: snap, automaticEnabled: true, now: t0.addingTimeInterval(3_600))
+        #expect(restored.mode == .manual && restored.target?.aircraft.hex == "m")
+        let tooOld = TrackingEngine(restoring: snap, automaticEnabled: true, now: t0.addingTimeInterval(13 * 3_600))
+        #expect(tooOld.mode == .automatic && tooOld.target == nil)
+        let off = TrackingEngine(restoring: nil, automaticEnabled: false, now: t0)
+        #expect(off.mode == .off)
+        // Automatic targets are not persisted.
+        var a = auto()
+        a.update(with: rank([plane("a", km: 3)]), criteria: criteria, now: t0)
+        #expect(a.snapshot.target == nil && a.snapshot.mode == .automatic)
     }
 }

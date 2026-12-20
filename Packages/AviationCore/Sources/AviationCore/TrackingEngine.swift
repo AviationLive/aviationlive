@@ -24,12 +24,28 @@ public enum ReleaseReason: Equatable, Sendable {
     }
 }
 
+/// Why a manually tracked flight ended. The target stays visible so the user can see what happened.
+public enum ManualEndReason: Codable, Equatable, Sendable {
+    case landed(arrival: Date?)
+    case disappeared(lastSeen: Date)
+
+    public var text: String {
+        switch self {
+        case .landed(let arrival):
+            if let arrival { "landed at \(arrival.formatted(date: .omitted, time: .shortened))" } else { "landed" }
+        case .disappeared(let lastSeen):
+            "no position from AirLabs since \(lastSeen.formatted(date: .omitted, time: .shortened)). It may have landed or left coverage"
+        }
+    }
+}
+
 public enum TrackingEvent: Equatable, Sendable {
     case started(callsign: String, automatic: Bool)
     case released(callsign: String, reason: ReleaseReason)
     case signalLost(callsign: String)
     case reacquired(callsign: String)
     case noCandidate
+    case ended(callsign: String, reason: ManualEndReason)
 
     public var message: String {
         switch self {
@@ -38,11 +54,12 @@ public enum TrackingEvent: Equatable, Sendable {
         case .signalLost(let c): "\(c) is missing from the latest data. Keeping it for a few minutes in case it reappears."
         case .reacquired(let c): "\(c) is back in the data."
         case .noCandidate: "No aircraft within your filters right now."
+        case .ended(let c, let r): "\(c) tracking ended: \(r.text)."
         }
     }
 }
 
-public struct TrackedTarget: Equatable, Sendable {
+public struct TrackedTarget: Codable, Equatable, Sendable {
     /// Latest known state (may be old if the signal is lost).
     public var aircraft: Aircraft
     public var startedAt: Date
@@ -50,7 +67,21 @@ public struct TrackedTarget: Equatable, Sendable {
     public var lastSeenAt: Date
     /// Consecutive successful refreshes in which the aircraft was missing (or its signal too old).
     public var missedRefreshes: Int
+    /// Set when a manual target has finished (landed or gone); polling for it stops.
+    public var ended: ManualEndReason?
     public var isSignalLost: Bool { missedRefreshes > 0 }
+    public var isActive: Bool { ended == nil }
+
+    public init(aircraft: Aircraft, startedAt: Date, lastSeenAt: Date, missedRefreshes: Int = 0, ended: ManualEndReason? = nil) {
+        self.aircraft = aircraft; self.startedAt = startedAt; self.lastSeenAt = lastSeenAt
+        self.missedRefreshes = missedRefreshes; self.ended = ended
+    }
+}
+
+/// What is persisted between launches.
+public struct TrackingSnapshot: Codable, Equatable, Sendable {
+    public var mode: TrackingMode
+    public var target: TrackedTarget?
 }
 
 public struct TrackingConfig: Sendable {
@@ -64,6 +95,10 @@ public struct TrackingConfig: Sendable {
     public var signalLostGrace: TimeInterval = 600
     /// Positions older than this are treated as missing.
     public var maxSignalAge: TimeInterval = 600
+    /// A manual target with no position for this long is ended as "disappeared".
+    public var manualLostAfter: TimeInterval = 30 * 60
+    /// A restored manual target older than this is discarded on launch.
+    public var restoreMaxAge: TimeInterval = 12 * 3600
     public init() {}
 }
 
@@ -83,6 +118,22 @@ public struct TrackingEngine: Sendable {
     public init(mode: TrackingMode = .off, config: TrackingConfig = .init()) {
         self.mode = mode
         self.config = config
+    }
+
+    // MARK: Persistence
+
+    public var snapshot: TrackingSnapshot {
+        // Automatic targets are re-chosen from fresh data; only manual targets are worth restoring.
+        TrackingSnapshot(mode: mode, target: mode == .manual ? target : nil)
+    }
+
+    /// Restores a saved state. Old or invalid manual targets fall back to automatic/off.
+    public init(restoring snap: TrackingSnapshot?, automaticEnabled: Bool, now: Date, config: TrackingConfig = .init()) {
+        self.init(mode: automaticEnabled ? .automatic : .off, config: config)
+        guard let snap, snap.mode == .manual, let t = snap.target,
+              now.timeIntervalSince(t.lastSeenAt) <= config.restoreMaxAge else { return }
+        mode = .manual
+        target = t
     }
 
     // MARK: User actions
@@ -126,18 +177,44 @@ public struct TrackingEngine: Sendable {
         }
     }
 
+    /// Area data only *refreshes* a manual target if it happens to contain it. Absence from an area says nothing
+    /// (the flight may simply be elsewhere); misses are counted from the targeted query in `updateManualTarget`.
     private mutating func updateManual(_ ranked: [RankedAircraft], now: Date) {
-        guard var t = target else { return }
-        if let match = find(t.aircraft, in: ranked), isSignalFresh(match.aircraft, now: now) {
-            if t.isSignalLost { emit(.reacquired(callsign: match.aircraft.callsign), now) }
-            t.aircraft = match.aircraft
+        guard let t = target, t.isActive, let match = find(t.aircraft, in: ranked) else { return }
+        updateManualTarget(found: match.aircraft, now: now)
+    }
+
+    /// Feed the result of a **successful** targeted query for the manual target (`nil` = not in AirLabs data).
+    public mutating func updateManualTarget(found: Aircraft?, now: Date) {
+        guard mode == .manual, var t = target, t.isActive else { return }
+        if let a = found, isSignalFresh(a, now: now) {
+            if a.flightStatus == .landed {
+                t.aircraft = a
+                target = t
+                endManual(.landed(arrival: nil), now: now)
+                return
+            }
+            if t.isSignalLost { emit(.reacquired(callsign: a.callsign), now) }
+            t.aircraft = a
             t.lastSeenAt = now
             t.missedRefreshes = 0
+            target = t
         } else {
             if !t.isSignalLost { emit(.signalLost(callsign: t.aircraft.callsign), now) }
             t.missedRefreshes += 1
+            target = t
+            if now.timeIntervalSince(t.lastSeenAt) > config.manualLostAfter {
+                endManual(.disappeared(lastSeen: t.lastSeenAt), now: now)
+            }
         }
+    }
+
+    /// Ends the manual target with a reason (e.g. AirLabs flight details report it landed).
+    public mutating func endManual(_ reason: ManualEndReason, now: Date) {
+        guard mode == .manual, var t = target, t.isActive else { return }
+        t.ended = reason
         target = t
+        emit(.ended(callsign: t.aircraft.callsign, reason: reason), now)
     }
 
     private mutating func updateAutomatic(_ ranked: [RankedAircraft], criteria: AircraftFilterCriteria, now: Date) {

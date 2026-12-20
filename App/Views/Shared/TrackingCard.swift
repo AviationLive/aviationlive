@@ -13,7 +13,7 @@ struct TrackingCard: View {
                 modeBadge(engine.mode)
                 Spacer()
                 if engine.mode == .manual {
-                    Button("Return to automatic") { model.stopTracking() }
+                    Button(model.settings.automaticTrackingEnabled ? "Return to automatic" : "Stop tracking") { model.stopTracking() }
                         .font(.caption.weight(.semibold))
                         .buttonStyle(.bordered).controlSize(.small)
                 } else if engine.target != nil {
@@ -72,7 +72,10 @@ struct TrackingCard: View {
                 stat("GS", f.speed(kmh: a.groundSpeedKmh))
                 if let r = model.ranked(a) { stat("DIST", f.distance(meters: r.distanceMeters)) }
             }
-            if t.isSignalLost {
+            if let ended = t.ended {
+                Label("Tracking ended: \(ended.text).", systemImage: ended.isLanding ? "airplane.arrival" : "questionmark.circle")
+                    .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+            } else if t.isSignalLost {
                 Label {
                     Text("Signal lost · last seen ") + Text(t.lastSeenAt, style: .relative) + Text(" ago")
                 } icon: { Image(systemName: "antenna.radiowaves.left.and.right.slash") }
@@ -112,6 +115,11 @@ struct TrackingCard: View {
         case .signalLost: "antenna.radiowaves.left.and.right.slash"
         case .reacquired: "checkmark.circle"
         case .noCandidate: "binoculars"
+        case .ended: "flag.checkered"
         }
     }
+}
+
+extension ManualEndReason {
+    var isLanding: Bool { if case .landed = self { true } else { false } }
 }

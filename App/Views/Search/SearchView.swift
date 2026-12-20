@@ -66,9 +66,18 @@ struct SearchView: View {
                     } else if model.searchResults.isEmpty && !model.isSearching {
                         Text("No live aircraft found. AirLabs only lists flights that are currently transmitting a position.")
                             .foregroundStyle(.secondary)
+                        scheduleLookup(query)
                     }
                     ForEach(model.searchResults) { a in
-                        NavigationLink(value: AircraftSheetItem(id: a.id)) { resultRow(a) }
+                        HStack {
+                            NavigationLink(value: AircraftSheetItem(id: a.id)) { resultRow(a) }
+                            if model.trackedAircraftID == a.id {
+                                Image(systemName: "scope").foregroundStyle(.orange).accessibilityLabel("Tracking")
+                            } else {
+                                Button("Track") { model.trackManually(a) }
+                                    .buttonStyle(.borderedProminent).controlSize(.small)
+                            }
+                        }
                     }
                 }
             } else {
@@ -82,6 +91,50 @@ struct SearchView: View {
                 Text("Each search uses 1 AirLabs call\(model.quotaStatus.map { " · \($0.remainingToday) left today" } ?? "").")
             } else {
                 Text("Add your API key and turn off demo data in Settings.")
+            }
+        }
+    }
+
+    /// For a flight number with no live aircraft: one `/flight` call shows whether it is scheduled or has landed.
+    @ViewBuilder private func scheduleLookup(_ query: FlightQuery) -> some View {
+        let id: FlightIdentifier? = switch query {
+        case .flightIATA(let v): .iata(v)
+        case .flightICAO(let v): .icao(v)
+        default: nil
+        }
+        if let id {
+            let probe = Aircraft(flightIATA: { if case .iata(let v) = id { v } else { nil } }(),
+                                 flightICAO: { if case .icao(let v) = id { v } else { nil } }(),
+                                 coordinate: Coordinate(latitude: 0, longitude: 0))
+            let key = AppModel.flightIdentifier(for: probe)?.key ?? ""
+            if let d = model.flightDetails[key] {
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack {
+                        Text(d.flightIATA ?? d.flightICAO ?? "Flight").font(.headline.monospaced())
+                        Spacer()
+                        Text(d.status == nil ? "Status unknown" : d.flightStatus.title).foregroundStyle(.secondary)
+                    }
+                    RouteText(from: d.departure.code, to: d.arrival.code)
+                    if let dep = d.departure.estimated ?? d.departure.scheduled {
+                        Text("Departure \(dep.formatted(date: .abbreviated, time: .shortened))").font(.caption)
+                    }
+                    if let arr = d.arrival.estimated ?? d.arrival.scheduled {
+                        Text("Arrival \(arr.formatted(date: .abbreviated, time: .shortened))").font(.caption)
+                    }
+                    Text("It can be tracked once it is airborne and transmitting a position.").font(.caption).foregroundStyle(.secondary)
+                }
+            } else if let error = model.detailErrors[key] {
+                Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.orange).font(.footnote)
+            } else {
+                Button {
+                    Task { await model.loadDetail(for: probe) }
+                } label: {
+                    HStack {
+                        Label("Check schedule", systemImage: "calendar")
+                        Spacer()
+                        if model.loadingDetails.contains(key) { ProgressView() } else { Text("1 call").foregroundStyle(.secondary) }
+                    }
+                }
             }
         }
     }

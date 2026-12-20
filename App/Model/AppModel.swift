@@ -60,7 +60,9 @@ final class AppModel {
 
     // MARK: Tracking
     var selectedAircraftID: String?
-    private(set) var tracking = TrackingEngine()
+    private(set) var tracking = TrackingEngine() {
+        didSet { if tracking.snapshot != oldValue.snapshot { TrackingStore.save(tracking.snapshot) } }
+    }
     /// Why automatic polling is currently not running (nil while polling normally).
     private(set) var pollingPausedReason: String?
     /// When the polling loop plans its next refresh.
@@ -87,7 +89,8 @@ final class AppModel {
         client = AirLabsClient(transport: URLSession(configuration: config), quota: quota,
                                keyProvider: { KeychainStore.readAPIKey() })
         airLabsSource = AirLabsAircraftDataSource(client: client)
-        tracking.setAutomaticEnabled(settings.automaticTrackingEnabled, now: .now)
+        tracking = TrackingEngine(restoring: TrackingStore.load(), automaticEnabled: settings.automaticTrackingEnabled, now: .now)
+        if tracking.mode == .manual { lastManualFetch = tracking.target?.lastSeenAt }
         Task { await refreshQuotaStatus() }
     }
 
@@ -134,6 +137,10 @@ final class AppModel {
         let snapshots = [nearby, explore].compactMap { $0 }.sorted { $0.fetchedAt < $1.fetchedAt }
         for s in snapshots { for a in s.aircraft { byID[a.id] = a } }
         for a in searchResults { if byID[a.id] == nil { byID[a.id] = a } }
+        if let t = tracking.target?.aircraft {
+            // The tracked flight's own query is the newest information about it.
+            if let existing = byID[t.id], (existing.updated ?? .distantPast) > (t.updated ?? .distantPast) {} else { byID[t.id] = t }
+        }
         return Array(byID.values)
     }
 
@@ -281,25 +288,87 @@ final class AppModel {
     var trackedAircraftID: String? { tracking.target?.aircraft.id }
     /// Latest known state of the tracked aircraft (may be old when the signal is lost).
     var trackedAircraft: Aircraft? { tracking.target?.aircraft }
+    /// Time of the last successful targeted query for the manual target.
+    private(set) var lastManualFetch: Date?
+    /// Loss episodes for which a flight-details check has already been made (avoids repeat calls).
+    private var landingCheckDone: String?
 
     func trackManually(_ aircraft: Aircraft) {
         tracking.trackManually(aircraft, now: .now)
-        applyRankingToTracking(manualOnlyIfPresent: true)
+        lastManualFetch = .now          // the aircraft data we just selected is current
+        landingCheckDone = nil
+        // Free: if the area data contains it, refresh from that.
+        applyRankingToTracking()
+        // One details call for schedule, model and arrival time (cached; skipped on demo data).
+        if detail(for: aircraft) == nil, !isDemoData { Task { await loadDetail(for: aircraft, kind: .manual) } }
     }
 
     func stopTracking() {
         tracking.stop(automaticEnabled: settings.automaticTrackingEnabled, now: .now)
+        lastManualFetch = nil
         applyRankingToTracking()
     }
 
     /// Feeds the latest successful nearby result to the tracker.
-    private func applyRankingToTracking(manualOnlyIfPresent: Bool = false) {
+    private func applyRankingToTracking() {
         guard let nearby, location.coordinate != nil else { return }
-        let ranked = rankedNearby
-        if manualOnlyIfPresent, let id = trackedAircraftID, !ranked.contains(where: { $0.id == id }) { return }
-        tracking.update(with: ranked, criteria: settings.filterCriteria, now: nearby.fetchedAt)
+        tracking.update(with: rankedNearby, criteria: settings.filterCriteria, now: nearby.fetchedAt)
         if tracking.mode == .automatic {
             consecutiveEmptyRefreshes = tracking.target == nil ? consecutiveEmptyRefreshes + 1 : 0
+        }
+    }
+
+    /// Refreshes the manual target with its own query (1 call): works wherever the flight is, not just nearby.
+    func refreshManualTarget(_ kind: RequestKind) async {
+        guard tracking.mode == .manual, let target = tracking.target, target.isActive else { return }
+        let a = target.aircraft
+        if isDemoData {
+            // Demo: the target is found in the regenerated demo traffic (by id).
+            let demo = try? await dataSource.fetchAircraft(in: BoundingBox.boxes(around: a.coordinate, radiusMeters: 150_000), kind: kind, policy: quotaPolicy)
+            tracking.updateManualTarget(found: demo?.first { $0.id == a.id }, now: .now)
+            lastManualFetch = .now
+            return
+        }
+        let query: FlightQuery
+        if let hex = a.hex { query = .hex(hex) }
+        else if let icao = a.flightICAO { query = .flightICAO(icao) }
+        else if let iata = a.flightIATA { query = .flightIATA(iata) }
+        else if let reg = a.registration { query = .registration(reg) }
+        else { nearbyError = "The tracked aircraft has no identifier that AirLabs can search for."; return }
+        do {
+            let results = try await airLabsSource.client.flights(matching: query, kind: kind, policy: quotaPolicy)
+            let match = results.first { r in
+                if let h = a.hex, let rh = r.hex { return h.lowercased() == rh.lowercased() }
+                return true
+            }
+            tracking.updateManualTarget(found: match, now: .now)
+            lastManualFetch = .now
+            if let match { trails.ingest([match], at: .now) }
+            await checkLandingIfNeeded()
+        } catch {
+            // Not fed to the tracker: an error is not evidence that the flight vanished.
+            nearbyError = error.localizedDescription
+        }
+        await refreshQuotaStatus()
+    }
+
+    /// After the manual target has been missing twice, ask AirLabs once whether the flight landed.
+    private func checkLandingIfNeeded() async {
+        guard let t = tracking.target, t.isActive, t.missedRefreshes >= 2,
+              let (key, id) = Self.flightIdentifier(for: t.aircraft) else { return }
+        let episode = "\(key)@\(t.lastSeenAt.timeIntervalSince1970)"
+        guard landingCheckDone != episode else { return }
+        landingCheckDone = episode
+        guard await quota.check(kind: .automatic, policy: quotaPolicy) == nil else { return }
+        do {
+            if let d = try await airLabsSource.client.flight(id, kind: .automatic, policy: quotaPolicy) {
+                flightDetails[key] = d
+                if d.flightStatus == .landed {
+                    tracking.endManual(.landed(arrival: d.arrival.actual ?? d.arrival.estimated), now: .now)
+                }
+            }
+        } catch {
+            detailErrors[key] = error.localizedDescription
         }
     }
 
@@ -308,12 +377,13 @@ final class AppModel {
         switch tracking.mode {
         case .off: false
         case .automatic: true
-        case .manual: tracking.target != nil
+        case .manual: tracking.target?.isActive == true
         }
     }
 
     /// Timed refresh loop. Runs only while the app is active (the caller cancels it in the background).
     /// Requests stay within the automatic budget; when it is used up the loop waits and explains why.
+    /// Automatic mode refreshes the area around you; manual mode refreshes only the tracked flight.
     func runTrackingLoop() async {
         defer { nextPollAt = nil }
         while !Task.isCancelled {
@@ -323,7 +393,8 @@ final class AppModel {
                 if (try? await Task.sleep(for: .seconds(5))) == nil { return }
                 continue
             }
-            guard location.coordinate != nil else {
+            let manual = tracking.mode == .manual
+            if !manual, location.coordinate == nil {
                 pollingPausedReason = "Waiting for your location."
                 if (try? await Task.sleep(for: .seconds(5))) == nil { return }
                 continue
@@ -336,21 +407,33 @@ final class AppModel {
             }
             pollingPausedReason = nil
             let delay = PollingSchedule.delay(baseInterval: TimeInterval(settings.autoRefreshIntervalSeconds),
-                                              consecutiveEmptyRefreshes: tracking.mode == .automatic ? consecutiveEmptyRefreshes : 0,
-                                              lastFetch: nearby?.fetchedAt, now: .now)
+                                              consecutiveEmptyRefreshes: manual ? 0 : consecutiveEmptyRefreshes,
+                                              lastFetch: manual ? lastManualFetch : nearby?.fetchedAt, now: .now)
             nextPollAt = Date.now.addingTimeInterval(delay)
             // Sleep in short steps so settings changes (interval, mode) take effect promptly.
             if delay > 0 {
                 if (try? await Task.sleep(for: .seconds(min(delay, 15)))) == nil { return }
                 continue
             }
-            if !isRefreshingNearby {
+            if manual {
+                await refreshManualTarget(.automatic)
+            } else if !isRefreshingNearby {
                 await refreshNearby(.automatic, force: true)
             }
-            // Always yield between iterations. Without this, an early return from refreshNearby
-            // (e.g. another refresh already running) would spin this loop on the main actor and freeze the UI.
+            // Always yield between iterations. Without this, an early return (e.g. another refresh already
+            // running) would spin this loop on the main actor and freeze the UI.
             if (try? await Task.sleep(for: .seconds(1))) == nil { return }
         }
+    }
+}
+
+enum TrackingStore {
+    private static let key = "tracking.v1"
+    static func load() -> TrackingSnapshot? {
+        UserDefaults.standard.data(forKey: key).flatMap { try? JSONDecoder().decode(TrackingSnapshot.self, from: $0) }
+    }
+    static func save(_ s: TrackingSnapshot) {
+        if let data = try? JSONEncoder().encode(s) { UserDefaults.standard.set(data, forKey: key) }
     }
 }
 
