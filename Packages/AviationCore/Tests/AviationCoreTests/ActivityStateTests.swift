@@ -70,4 +70,18 @@ struct ActivityStateTests {
                                                speedUnit: .knots, photoKey: nil, photo: photo)
         #expect(without.photoAuthor == nil && without.photoLicense == nil)
     }
+
+    @Test func staleDateRules() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        var s = FlightActivityState(callsign: "X", positionTime: now.addingTimeInterval(-60))
+        #expect(s.staleDate(staleAfter: 660, now: now) == now.addingTimeInterval(600))
+        s.arrival = now.addingTimeInterval(120)                    // arrival sooner than staleness → arrival
+        #expect(s.staleDate(staleAfter: 660, now: now) == now.addingTimeInterval(120))
+        s.arrival = now.addingTimeInterval(-10)                    // past arrival is ignored
+        #expect(s.staleDate(staleAfter: 660, now: now) == now.addingTimeInterval(600))
+        s.positionTime = nil                                       // no position → counted from now
+        #expect(s.staleDate(staleAfter: 660, now: now) == now.addingTimeInterval(660))
+        s.endedText = "Landed"
+        #expect(s.staleDate(staleAfter: 660, now: now) == nil)
+    }
 }

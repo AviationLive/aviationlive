@@ -11,6 +11,7 @@ struct SettingsView: View {
         let f = s.formatter
 
         NavigationStack {
+            ScrollViewReader { proxy in
             Form {
                 Section {
                     altitudeStepper("Minimum altitude", value: $model.settings.minAltitudeMeters)
@@ -47,7 +48,7 @@ struct SettingsView: View {
                     Text("Refreshes happen only while the app is open. A manually tracked flight always takes priority.")
                 }
 
-                AirLabsSettingsSection()
+                AirLabsSettingsSection().id("api")
 
                 Section("Location") {
                     LabeledContent("Permission", value: locationStatus)
@@ -73,15 +74,27 @@ struct SettingsView: View {
                     Text("Shown on the Lock Screen and in the Dynamic Island while a flight is tracked. It is updated while Aviation Live is open; when the app is closed the remaining time keeps counting down and the data is marked stale after two missed refreshes. Real-time updates while closed would need push notifications, which require the paid Apple Developer Program.")
                 }
 
-                PhotoSettingsSection()
+                PhotoSettingsSection().id("photos")
 
                 Section("About") {
                     LabeledContent("Version", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "—")
+                        .id("about")
                     LabeledContent("Flight data", value: "AirLabs API v9")
                     Text("Private build. Not for distribution.").font(.footnote).foregroundStyle(.secondary)
                 }
             }
             .navigationTitle("Settings")
+            #if DEBUG
+            .task {
+                // Screenshots: `-settingsScrollTo photos|api|about`.
+                let args = ProcessInfo.processInfo.arguments
+                if let i = args.firstIndex(of: "-settingsScrollTo"), i + 1 < args.count {
+                    try? await Task.sleep(for: .milliseconds(400))
+                    proxy.scrollTo(args[i + 1], anchor: .top)
+                }
+            }
+            #endif
+            }
         }
     }
 

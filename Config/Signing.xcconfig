@@ -1,0 +1,7 @@
+// Shared signing defaults. Personal values (team ID, a different bundle prefix) go in
+// Config/Signing.xcconfig.local, which is gitignored. See INSTALL.md.
+BUNDLE_ID_PREFIX = app.aviationlive.private
+DEVELOPMENT_TEAM =
+APP_GROUP_IDENTIFIER = group.$(BUNDLE_ID_PREFIX)
+
+#include? "Signing.xcconfig.local"

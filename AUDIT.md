@@ -515,3 +515,42 @@ Screenshots were taken **before and after** in dark mode at the largest accessib
 ### Not verified
 - VoiceOver was checked by reading the code, not by listening; the simulator cannot drive VoiceOver from the command line.
 - Haptics cannot be felt in the simulator.
+
+## Phase 8 — Testing and screenshots (2026-12-21)
+
+### Signing made personal-safe
+- `Config/Signing.xcconfig` (committed) holds the defaults and `#include?`s the gitignored `Config/Signing.xcconfig.local`, where the user's `DEVELOPMENT_TEAM` and optionally `BUNDLE_ID_PREFIX` go. An example file is committed.
+- Both bundle IDs and the App Group derive from `BUNDLE_ID_PREFIX`. The App Group reaches the code through the Info.plist key `AviationLiveAppGroup`, no longer hard-coded.
+- Verified with a throwaway override file: team, bundle ID and App Group all followed it; `git check-ignore` confirmed the file is ignored. The file was then deleted.
+
+### Tests
+- `swift test`: **81 / 81 pass** in 15 suites. New: the Live Activity stale-date rule (moved from the app into AviationCore so it can be tested): stale offset, capped at arrival, past arrival ignored, no position, ended.
+- **Debug and Release** simulator builds: both succeed, no Swift warnings.
+- The Release binary contains **none** of the DEBUG launch options (`strings` count 0).
+- Generated entitlements contain the App Group; the app and extension Info.plists carry the same group and version 0.1.0.
+- Untested by automation, because it needs ActivityKit or UIKit at run time: `LiveActivityController`, the views. These were covered by the simulator runs in Phases 5–7 and are in the manual checklist.
+
+### Screenshots (`Screenshots/final/`, demo data, nothing spent)
+Demo data was confirmed on (read from the app's preferences) before launching.
+- 01 Nearby
+- 02 aircraft detail (shows that demo aircraft get no photo)
+- 03 Explore
+- 04 Search
+- 05–07 Settings (top, API usage, Photos with cache 23 KB and version 0.1.0)
+- 08 Live Activity layouts with a real CC BY photo
+- 09–10 Nearby and detail in dark mode
+
+Each capture waited for the screen to stop changing (two identical frames) rather than a fixed delay. Map screens hit the 12 s cap because their countdowns tick every second.
+New DEBUG-only hooks: `-openAircraft <id>`, `-settingsScrollTo api|photos|about`.
+
+### Documents
+- `INSTALL.md`:
+  - free-team installation (account, team ID in the local xcconfig, Developer Mode, trusting the developer, 7-day renewal, app and app-ID limits);
+  - a table of signing errors and fixes;
+  - first-run notes (the key must be entered on the phone; demo data is on by default);
+  - a **14-step manual test checklist** with the expected result and AirLabs call cost for each step.
+- Checked against the code: section names and the claim that failed calls are counted.
+
+### Not verified
+- Installation on the iPhone 15 Pro, App Groups under the Personal Team, the real Lock Screen and Dynamic Island, VoiceOver by ear, and real-data behaviour (not run to avoid spending calls). All are in the checklist for the user.
+- Minor UX note: the detail sheet of the *automatically* tracked aircraft still offers "Track this flight", which promotes it to manual tracking. This is correct behaviour; a clearer label could be considered in review.

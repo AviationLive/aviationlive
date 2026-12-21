@@ -34,6 +34,16 @@ struct NearbyView: View {
                     if let id { sheet = AircraftSheetItem(id: id) }
                 }
                 .onChange(of: sheet) { _, item in if item == nil { mapSelection = nil } }
+                #if DEBUG
+                // Screenshots: `-openAircraft hex:461f2a` opens that aircraft's detail once it is in the data.
+                .onChange(of: model.nearby?.fetchedAt) { _, _ in
+                    let args = ProcessInfo.processInfo.arguments
+                    if sheet == nil, let i = args.firstIndex(of: "-openAircraft"), i + 1 < args.count,
+                       model.aircraft(id: args[i + 1]) != nil {
+                        sheet = AircraftSheetItem(id: args[i + 1])
+                    }
+                }
+                #endif
         }
         // Fetch on first fix and when the user has moved materially (~1 km) or changed the radius — not on redraws.
         .task(id: refreshKey) {

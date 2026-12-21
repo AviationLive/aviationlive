@@ -128,3 +128,14 @@ public enum AirlineDirectory {
         return nil
     }
 }
+
+extension FlightActivityState {
+    /// When the Live Activity should be shown as stale: `staleAfter` past the last position, but no later than the
+    /// arrival time. Ended flights never go stale.
+    public func staleDate(staleAfter: TimeInterval, now: Date = .now) -> Date? {
+        guard endedText == nil else { return nil }
+        var date = (positionTime ?? now).addingTimeInterval(staleAfter)
+        if let arrival, arrival > now { date = min(date, arrival) }
+        return date
+    }
+}

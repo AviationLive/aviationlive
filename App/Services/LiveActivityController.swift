@@ -32,7 +32,7 @@ final class LiveActivityController {
             await endCurrent(finalState: nil, dismissal: .immediate)
             return
         }
-        let content = ActivityContent(state: state, staleDate: Self.staleDate(for: state, staleAfter: staleAfter))
+        let content = ActivityContent(state: state, staleDate: state.staleDate(staleAfter: staleAfter))
 
         if let activity = current, activity.attributes.targetID == targetID,
            activity.activityState == .active || activity.activityState == .stale {
@@ -75,11 +75,4 @@ final class LiveActivityController {
         lastState = nil
     }
 
-    /// Content is considered stale when no fresh position is expected any more, or at the arrival time.
-    static func staleDate(for state: FlightActivityState, staleAfter: TimeInterval) -> Date? {
-        guard state.endedText == nil else { return nil }
-        var date = (state.positionTime ?? .now).addingTimeInterval(staleAfter)
-        if let arrival = state.arrival, arrival > .now { date = min(date, arrival) }
-        return date
-    }
 }

@@ -5,7 +5,9 @@ import AviationCore
 /// Where downscaled aircraft photos live. The widget extension cannot use the network, so the app saves photos
 /// into the App Group container and the Live Activity reads them from there.
 enum PhotoStorage {
-    static let appGroup = "group.app.aviationlive.private"
+    /// From Info.plist (set from the build setting APP_GROUP_IDENTIFIER), so a personal bundle prefix also works.
+    static let appGroup = Bundle.main.object(forInfoDictionaryKey: "AviationLiveAppGroup") as? String
+        ?? "group.app.aviationlive.private"
 
     /// Shared directory, or nil when the App Group is unavailable (e.g. signing without the capability).
     static var sharedDirectory: URL? {
