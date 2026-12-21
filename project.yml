@@ -29,6 +29,11 @@ targets:
       - package: AviationCore
       - target: AviationLiveWidgets
         embed: true
+    entitlements:
+      path: App/AviationLive.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.app.aviationlive.private
     info:
       path: App/Info.plist
       properties:
@@ -56,6 +61,11 @@ targets:
       - package: AviationCore
       - sdk: SwiftUI.framework
       - sdk: WidgetKit.framework
+    entitlements:
+      path: Widgets/AviationLiveWidgets.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.app.aviationlive.private
     info:
       path: Widgets/Info.plist
       properties:

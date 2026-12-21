@@ -7,11 +7,25 @@ import AviationCore
 struct LiveActivityGallery: View {
     static var isRequested: Bool { ProcessInfo.processInfo.arguments.contains("-liveActivityGallery") }
 
-    let full = FlightActivityState(
+    /// `-galleryPhotoRegistration OH-LWA` fetches a real photo through the normal service (Wikimedia, free).
+    static var photoRegistration: String? {
+        let args = ProcessInfo.processInfo.arguments
+        guard let i = args.firstIndex(of: "-galleryPhotoRegistration"), i + 1 < args.count else { return nil }
+        return args[i + 1]
+    }
+    @State private var photoKey: String?
+    @State private var photo: AircraftPhoto?
+    @State private var photoStatus = ""
+
+    var baseFull: FlightActivityState { FlightActivityState(
         callsign: "AY5", aircraftTitle: "Airbus A350-900", aircraftTitleIsModelName: true, operatorName: "Finnair",
         registration: "OH-LWA", altitudeMeters: 11_278, speedKmh: 905, headingDegrees: 285, departureCode: "HEL",
         arrivalCode: "JFK", arrival: .now.addingTimeInterval(102 * 60 + 30), arrivalIsEstimate: true,
-        positionTime: .now.addingTimeInterval(-40), isManual: true, isDemo: true)
+        positionTime: .now.addingTimeInterval(-40), isManual: true, isDemo: true) }
+
+    var full: FlightActivityState {
+        var s = baseFull; s.photoKey = photoKey; s.photoAuthor = photo?.author; s.photoLicense = photo?.licenseName; s.isDemo = photoKey == nil; return s
+    }
 
     var sparse: FlightActivityState {
         FlightActivityState(callsign: "471F8C", altitudeMeters: 1_067, speedKmh: 259, headingDegrees: 95,
@@ -24,6 +38,7 @@ struct LiveActivityGallery: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
+                if !photoStatus.isEmpty { label(photoStatus) }
                 label("Lock Screen · full data")
                 lockScreen(full)
                 label("Lock Screen · missing type, operator, route, arrival")
@@ -38,6 +53,16 @@ struct LiveActivityGallery: View {
             .padding()
         }
         .background(Color(white: 0.12))
+        .task {
+            guard let reg = Self.photoRegistration else { return }
+            photoStatus = "Photo lookup for \(reg)…"
+            switch await AircraftPhotoService().photo(registration: reg) {
+            case .found(let p, let key): photoKey = key; photo = p; photoStatus = "Photo: \(p.title ?? "") · \(p.licenseName)"
+            case .none: photoStatus = "No acceptable photo for \(reg)"
+            case .failed(let m): photoStatus = m
+            case .loading: break
+            }
+        }
         .environment(\.colorScheme, .dark)
     }
 

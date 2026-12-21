@@ -65,8 +65,6 @@ struct SettingsView: View {
 
                 Section {
                     Toggle("Live Activity", isOn: $model.settings.liveActivityEnabled)
-                    Toggle("Show aircraft photo", isOn: $model.settings.liveActivityShowsPhoto)
-                        .disabled(!s.liveActivityEnabled)
                     LabeledContent("iOS permission", value: model.liveActivities.areActivitiesEnabled ? "Allowed" : "Turned off")
                     if let error = model.liveActivityError {
                         Text(error).font(.footnote).foregroundStyle(.orange)
@@ -74,6 +72,8 @@ struct SettingsView: View {
                 } header: { Text("Live Activity") } footer: {
                     Text("Shown on the Lock Screen and in the Dynamic Island while a flight is tracked. It is updated while Aviation Live is open; when the app is closed the remaining time keeps counting down and the data is marked stale after two missed refreshes. Real-time updates while closed would need push notifications, which require the paid Apple Developer Program.")
                 }
+
+                PhotoSettingsSection()
 
                 Section("About") {
                     LabeledContent("Version", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "—")

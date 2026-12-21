@@ -57,4 +57,17 @@ struct ActivityStateTests {
         let landed = FlightActivityState.make(target: target(a, ended: .landed(arrival: nil)), detail: nil, isManual: true, isDemo: false, altitudeUnit: .feet, speedUnit: .knots)
         #expect(landed.endedText == "Landed")
     }
+
+    @Test func photoCreditOnlyWithPhoto() {
+        let photo = AircraftPhoto(registration: "OH-LWA", imageURL: URL(string: "https://upload.wikimedia.org/a.jpg")!,
+                                  author: "Jane", licenseName: "CC BY-SA 2.0", source: "Wikimedia Commons")
+        let a = Aircraft(hex: "461f2a", registration: "OH-LWA", coordinate: .init(latitude: 60, longitude: 25))
+        let t = TrackedTarget(aircraft: a, startedAt: .now, lastSeenAt: .now)
+        let with = FlightActivityState.make(target: t, detail: nil, isManual: false, isDemo: false, altitudeUnit: .feet,
+                                            speedUnit: .knots, photoKey: "OH-LWA", photo: photo)
+        #expect(with.photoAuthor == "Jane" && with.photoLicense == "CC BY-SA 2.0")
+        let without = FlightActivityState.make(target: t, detail: nil, isManual: false, isDemo: false, altitudeUnit: .feet,
+                                               speedUnit: .knots, photoKey: nil, photo: photo)
+        #expect(without.photoAuthor == nil && without.photoLicense == nil)
+    }
 }

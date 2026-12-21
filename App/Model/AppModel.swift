@@ -19,7 +19,9 @@ final class AppModel {
             let clean = settings.sanitized()
             if clean != settings { settings = clean; return }
             SettingsStore.save(settings)
-            if oldValue.liveActivityEnabled != settings.liveActivityEnabled || oldValue.altitudeUnit != settings.altitudeUnit
+            if oldValue.liveActivityShowsPhoto != settings.liveActivityShowsPhoto, settings.liveActivityShowsPhoto,
+               let t = tracking.target?.aircraft { loadPhoto(for: t) }
+            if oldValue.liveActivityEnabled != settings.liveActivityEnabled || oldValue.liveActivityShowsPhoto != settings.liveActivityShowsPhoto || oldValue.altitudeUnit != settings.altitudeUnit
                 || oldValue.speedUnit != settings.speedUnit { syncLiveActivity() }
             if oldValue.useMockData != settings.useMockData { dataSourceChanged() }
             if oldValue.automaticTrackingEnabled != settings.automaticTrackingEnabled {
@@ -59,7 +61,10 @@ final class AppModel {
     private(set) var exploreError: String?
     /// Flight details by flight identifier (IATA or ICAO), cached for the session.
     private(set) var flightDetails: [String: FlightDetail] = [:] {
-        didSet { syncLiveActivity() }
+        didSet {
+            if let t = tracking.target?.aircraft { loadPhoto(for: t) }
+            syncLiveActivity()
+        }
     }
 
     // MARK: Tracking
@@ -73,10 +78,16 @@ final class AppModel {
                 let kind: RequestKind = tracking.mode == .manual ? .manual : .automatic
                 if settings.liveActivityEnabled || tracking.mode == .manual { Task { await loadDetail(for: t, kind: kind) } }
             }
+            if let t = tracking.target?.aircraft, t.id != oldValue.target?.aircraft.id { loadPhoto(for: t) }
             syncLiveActivity()
         }
     }
     let liveActivities = LiveActivityController()
+    let photoService = AircraftPhotoService()
+    /// Photo lookups by normalised registration.
+    private(set) var photos: [String: PhotoState] = [:] {
+        didSet { syncLiveActivity() }
+    }
     private(set) var liveActivityError: String?
     /// Why automatic polling is currently not running (nil while polling normally).
     private(set) var pollingPausedReason: String?
@@ -389,6 +400,46 @@ final class AppModel {
         }
     }
 
+    // MARK: Photos
+
+    /// Registration from the flight details if loaded, otherwise from the position data.
+    func registration(for aircraft: Aircraft) -> String? {
+        detail(for: aircraft)?.registration ?? aircraft.registration
+    }
+
+    /// Why no photo is looked up for this aircraft, or nil if a lookup is allowed.
+    func photoUnavailableReason(for aircraft: Aircraft) -> String? {
+        if !settings.liveActivityShowsPhoto { return "Aircraft photos are turned off in Settings." }
+        if isDemoData { return "Photos are not looked up for demo aircraft (their registrations are invented)." }
+        if registration(for: aircraft) == nil { return "Registration unavailable, so no photo can be matched." }
+        return nil
+    }
+
+    func photoState(for aircraft: Aircraft) -> PhotoState? {
+        registration(for: aircraft).flatMap { photos[PhotoFileStore.key(for: $0)] }
+    }
+
+    /// Looks up a photo once per registration (results are also cached on disk). Free: no AirLabs calls.
+    func loadPhoto(for aircraft: Aircraft, retry: Bool = false) {
+        guard photoUnavailableReason(for: aircraft) == nil, let reg = registration(for: aircraft) else { return }
+        let key = PhotoFileStore.key(for: reg)
+        switch photos[key] {
+        case .loading?, .found?, PhotoState.none?: return
+        case .failed? where !retry: return
+        default: break
+        }
+        photos[key] = .loading
+        Task {
+            let result = await photoService.photo(registration: reg)
+            photos[key] = result
+        }
+    }
+
+    func clearPhotoCache() async {
+        await photoService.clearCache()
+        photos = [:]
+    }
+
     // MARK: Live Activity
 
     private var liveActivityTask: Task<Void, Never>?
@@ -399,8 +450,13 @@ final class AppModel {
     /// Current Live Activity content, built only from known data.
     var liveActivityState: FlightActivityState? {
         guard let t = tracking.target else { return nil }
+        var photoKey: String?, photo: AircraftPhoto?
+        if settings.liveActivityShowsPhoto, case .found(let p, let key)? = photoState(for: t.aircraft) {
+            photoKey = key; photo = p
+        }
         return FlightActivityState.make(target: t, detail: detail(for: t.aircraft), isManual: tracking.mode == .manual,
-                                        isDemo: isDemoData, altitudeUnit: settings.altitudeUnit, speedUnit: settings.speedUnit)
+                                        isDemo: isDemoData, altitudeUnit: settings.altitudeUnit, speedUnit: settings.speedUnit,
+                                        photoKey: photoKey, photo: photo)
     }
 
     /// Serialised so updates arrive in order.

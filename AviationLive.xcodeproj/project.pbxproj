@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		0B2985B18552BD4531767BA9 /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D353219D35E064F458AC366 /* RootView.swift */; };
 		0E5A4D56CAB241F92F6A82DC /* LocationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = ED8BC8408D7A20E09C13A59D /* LocationService.swift */; };
+		108515DC22F25F74B2D47A88 /* PhotoStorage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 775A4BEA62DC912D971DB255 /* PhotoStorage.swift */; };
 		110D147F78B58E6B517D250E /* FlightActivityViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 857E8E64ABF5CAC95953F4ED /* FlightActivityViews.swift */; };
 		1A15D851C0E0235B54E31B27 /* ExploreView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D49A620B9023B9F785AE7731 /* ExploreView.swift */; };
 		257DD37711BB64D13F157A2F /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 991F820C321D475FD67F6F71 /* Assets.xcassets */; };
@@ -21,10 +22,13 @@
 		9013E384331BE7C1C24B24AE /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 2A18BE4376D5E5647F17E37D /* WidgetKit.framework */; };
 		973C31A428FA1ABF5EB20E4D /* TrackingCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 48B91FEFDEC88C3CEE593A09 /* TrackingCard.swift */; };
 		9ABC870DE5BBDBAC88AF94C7 /* AviationCore in Frameworks */ = {isa = PBXBuildFile; productRef = E1AFDA565CC04E8FCC00E3AE /* AviationCore */; };
+		A26F103BA187EDC675B1AC58 /* AircraftPhotoSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 332B4D2A20915A6892B32D71 /* AircraftPhotoSection.swift */; };
 		A6D6716C6BD397FE99F20D80 /* LiveActivityGallery.swift in Sources */ = {isa = PBXBuildFile; fileRef = A40C39891D91BBDA01E5EA57 /* LiveActivityGallery.swift */; };
 		B2BE2372CCB26F7C0AA3D65A /* AviationLiveApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7DB036F288852CC4B9D60026 /* AviationLiveApp.swift */; };
 		B847378C932B93E25F83C742 /* SearchView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0742722DD6046DAABB8C747 /* SearchView.swift */; };
 		BEEAD219C576A159CD3D9EC5 /* NearbyView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2835A50F0FF28A21C9BB5050 /* NearbyView.swift */; };
+		C08B108C358CCA7B38909017 /* AircraftPhotoService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 510702AAB4E186A2BB349A1D /* AircraftPhotoService.swift */; };
+		C70A2A7C01461FCB104E1A71 /* PhotoStorage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 775A4BEA62DC912D971DB255 /* PhotoStorage.swift */; };
 		D2E9339DF224BBE9B258426B /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F25FA799707708D57D6CF0A /* AppModel.swift */; };
 		D5A80CFF008DCA5C48F0647F /* FlightActivityViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 857E8E64ABF5CAC95953F4ED /* FlightActivityViews.swift */; };
 		DF626085FA4FFC864D1D3DB9 /* SwiftUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 3FF6AA75D5B56F4952440A3D /* SwiftUI.framework */; };
@@ -63,14 +67,19 @@
 		2835A50F0FF28A21C9BB5050 /* NearbyView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NearbyView.swift; sourceTree = "<group>"; };
 		2A18BE4376D5E5647F17E37D /* WidgetKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WidgetKit.framework; path = System/Library/Frameworks/WidgetKit.framework; sourceTree = SDKROOT; };
 		312E994A76672716F3642456 /* KeychainStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeychainStore.swift; sourceTree = "<group>"; };
+		332B4D2A20915A6892B32D71 /* AircraftPhotoSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AircraftPhotoSection.swift; sourceTree = "<group>"; };
 		3D432961E0C11F9921E284E4 /* AirLabsSettingsSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AirLabsSettingsSection.swift; sourceTree = "<group>"; };
 		3FF6AA75D5B56F4952440A3D /* SwiftUI.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = SwiftUI.framework; path = System/Library/Frameworks/SwiftUI.framework; sourceTree = SDKROOT; };
 		48B91FEFDEC88C3CEE593A09 /* TrackingCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrackingCard.swift; sourceTree = "<group>"; };
 		503037AFAB13ED9B5D6534C9 /* AircraftDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AircraftDetailView.swift; sourceTree = "<group>"; };
+		510702AAB4E186A2BB349A1D /* AircraftPhotoService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AircraftPhotoService.swift; sourceTree = "<group>"; };
+		557265129D01A259FE25D466 /* AviationLive.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = AviationLive.entitlements; sourceTree = "<group>"; };
+		5BF30E8D0D12C8D48F39F29B /* AviationLiveWidgets.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = AviationLiveWidgets.entitlements; sourceTree = "<group>"; };
 		5F25FA799707708D57D6CF0A /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
 		6393995CBA11E1CACECC33E7 /* LiveActivityController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveActivityController.swift; sourceTree = "<group>"; };
 		6A01EA0BB02F949542AE83FE /* AircraftDataSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AircraftDataSource.swift; sourceTree = "<group>"; };
 		773F279E01A5EEE6FC816F6A /* AviationCore */ = {isa = PBXFileReference; lastKnownFileType = folder; name = AviationCore; path = Packages/AviationCore; sourceTree = SOURCE_ROOT; };
+		775A4BEA62DC912D971DB255 /* PhotoStorage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoStorage.swift; sourceTree = "<group>"; };
 		7D353219D35E064F458AC366 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
 		7DB036F288852CC4B9D60026 /* AviationLiveApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AviationLiveApp.swift; sourceTree = "<group>"; };
 		8138E50B36C186C4229C9C00 /* SharedViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedViews.swift; sourceTree = "<group>"; };
@@ -112,6 +121,7 @@
 		0B03DED88DFF88EA9D78311F /* Widgets */ = {
 			isa = PBXGroup;
 			children = (
+				5BF30E8D0D12C8D48F39F29B /* AviationLiveWidgets.entitlements */,
 				CDA94946D13650E0E1374C89 /* AviationLiveWidgets.swift */,
 				D5EB56FD737BA19C447E53E5 /* Info.plist */,
 			);
@@ -122,6 +132,7 @@
 			isa = PBXGroup;
 			children = (
 				857E8E64ABF5CAC95953F4ED /* FlightActivityViews.swift */,
+				775A4BEA62DC912D971DB255 /* PhotoStorage.swift */,
 			);
 			path = Shared;
 			sourceTree = "<group>";
@@ -139,6 +150,7 @@
 			isa = PBXGroup;
 			children = (
 				6A01EA0BB02F949542AE83FE /* AircraftDataSource.swift */,
+				510702AAB4E186A2BB349A1D /* AircraftPhotoService.swift */,
 				312E994A76672716F3642456 /* KeychainStore.swift */,
 				6393995CBA11E1CACECC33E7 /* LiveActivityController.swift */,
 				ED8BC8408D7A20E09C13A59D /* LocationService.swift */,
@@ -208,6 +220,7 @@
 			isa = PBXGroup;
 			children = (
 				503037AFAB13ED9B5D6534C9 /* AircraftDetailView.swift */,
+				332B4D2A20915A6892B32D71 /* AircraftPhotoSection.swift */,
 				8138E50B36C186C4229C9C00 /* SharedViews.swift */,
 				48B91FEFDEC88C3CEE593A09 /* TrackingCard.swift */,
 			);
@@ -252,6 +265,7 @@
 			isa = PBXGroup;
 			children = (
 				991F820C321D475FD67F6F71 /* Assets.xcassets */,
+				557265129D01A259FE25D466 /* AviationLive.entitlements */,
 				7DB036F288852CC4B9D60026 /* AviationLiveApp.swift */,
 				AD93D9865C8DD8A9E898EFEB /* Info.plist */,
 				8F2174DA1FD378E321CD39B7 /* Model */,
@@ -365,6 +379,7 @@
 			files = (
 				42A8E3EF2B6025E82170CB9A /* AviationLiveWidgets.swift in Sources */,
 				D5A80CFF008DCA5C48F0647F /* FlightActivityViews.swift in Sources */,
+				C70A2A7C01461FCB104E1A71 /* PhotoStorage.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -375,6 +390,8 @@
 				ECE1D50B11134598FEE17532 /* AirLabsSettingsSection.swift in Sources */,
 				8910A914D6A4C8DAC954EBA4 /* AircraftDataSource.swift in Sources */,
 				79731B0AEDB8920D7B1E13B0 /* AircraftDetailView.swift in Sources */,
+				A26F103BA187EDC675B1AC58 /* AircraftPhotoSection.swift in Sources */,
+				C08B108C358CCA7B38909017 /* AircraftPhotoService.swift in Sources */,
 				D2E9339DF224BBE9B258426B /* AppModel.swift in Sources */,
 				B2BE2372CCB26F7C0AA3D65A /* AviationLiveApp.swift in Sources */,
 				1A15D851C0E0235B54E31B27 /* ExploreView.swift in Sources */,
@@ -384,6 +401,7 @@
 				A6D6716C6BD397FE99F20D80 /* LiveActivityGallery.swift in Sources */,
 				0E5A4D56CAB241F92F6A82DC /* LocationService.swift in Sources */,
 				BEEAD219C576A159CD3D9EC5 /* NearbyView.swift in Sources */,
+				108515DC22F25F74B2D47A88 /* PhotoStorage.swift in Sources */,
 				0B2985B18552BD4531767BA9 /* RootView.swift in Sources */,
 				B847378C932B93E25F83C742 /* SearchView.swift in Sources */,
 				EE4AB34D31D71956561759EA /* SettingsView.swift in Sources */,
@@ -468,6 +486,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = App/AviationLive.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				ENABLE_PREVIEWS = YES;
 				INFOPLIST_FILE = App/Info.plist;
@@ -484,6 +503,7 @@
 		AE7F45F53BA3E62B825DE777 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = Widgets/AviationLiveWidgets.entitlements;
 				INFOPLIST_FILE = Widgets/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -502,6 +522,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = App/AviationLive.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				ENABLE_PREVIEWS = YES;
 				INFOPLIST_FILE = App/Info.plist;
@@ -518,6 +539,7 @@
 		D94558C83D0CB2A1C577FDD6 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = Widgets/AviationLiveWidgets.entitlements;
 				INFOPLIST_FILE = Widgets/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",

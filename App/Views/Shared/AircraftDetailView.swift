@@ -13,6 +13,7 @@ struct AircraftDetailView: View {
             if let a = model.aircraft(id: aircraftID) {
                 List {
                     Section { header(a) }
+                    Section { AircraftPhotoSection(aircraft: a) }
                     trackSection(a)
                     Section("Position") {
                         row("Altitude", f.altitude(meters: a.altitudeMeters))

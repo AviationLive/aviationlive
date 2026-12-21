@@ -207,10 +207,22 @@ struct FlightPhoto: View {
         ZStack(alignment: .bottomLeading) {
             FlightPhotoContent(photoKey: state.photoKey)
             LinearGradient(colors: [.clear, .black.opacity(0.55)], startPoint: .center, endPoint: .bottom)
-            FlightStatusLine(state: state, isStale: isStale)
-                .font(.caption2.weight(.semibold))
-                .foregroundStyle(.white)
-                .padding(8)
+            VStack(alignment: .leading, spacing: 1) {
+                FlightStatusLine(state: state, isStale: isStale)
+                    .font(.caption2.weight(.semibold))
+                if let license = state.photoLicense {
+                    // Author and licence must accompany the photo (CC BY / BY-SA): the author may be shortened,
+                    // the licence never.
+                    HStack(spacing: 3) {
+                        Text("© \(state.photoAuthor ?? "Unknown author")").lineLimit(1).truncationMode(.tail)
+                        Text("· \(license)").lineLimit(1).fixedSize()
+                    }
+                    .font(.system(size: 8, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.85))
+                }
+            }
+            .foregroundStyle(.white)
+            .padding(8)
         }
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
@@ -220,8 +232,11 @@ struct FlightPhotoContent: View {
     let photoKey: String?
     var body: some View {
         if let image = FlightPhotoStore.image(for: photoKey) {
-            // Fill and crop — aspect ratio preserved, never stretched.
-            image.resizable().scaledToFill()
+            // Fill and crop: aspect ratio preserved, never stretched; the overflow is clipped, not laid out.
+            Color.clear
+                .overlay { image.resizable().scaledToFill() }
+                .clipped()
+                .accessibilityLabel("Aircraft photo")
         } else {
             ZStack {
                 LinearGradient(colors: [Color(red: 0.16, green: 0.36, blue: 0.62), Color(red: 0.45, green: 0.70, blue: 0.93)],
@@ -236,7 +251,3 @@ struct FlightPhotoContent: View {
     }
 }
 
-/// Reads photos saved by the app. Phase 6 wires this to the shared container; for now nothing is stored.
-enum FlightPhotoStore {
-    static func image(for key: String?) -> Image? { nil }
-}

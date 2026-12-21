@@ -28,6 +28,9 @@ public struct FlightActivityState: Codable, Hashable, Sendable {
     public var speedUnit: SpeedUnit
     /// Cache key of a locally stored photo (Phase 6). `nil` → illustration.
     public var photoKey: String?
+    /// Author and licence of the photo, shown on it (required by CC BY / BY-SA). The licence is never truncated.
+    public var photoAuthor: String?
+    public var photoLicense: String?
 
     public var formatter: AviationFormatter { AviationFormatter(altitudeUnit: altitudeUnit, speedUnit: speedUnit) }
 
@@ -35,7 +38,7 @@ public struct FlightActivityState: Codable, Hashable, Sendable {
                 registration: String? = nil, altitudeMeters: Double? = nil, speedKmh: Double? = nil, headingDegrees: Double? = nil,
                 departureCode: String? = nil, arrivalCode: String? = nil, arrival: Date? = nil, arrivalIsEstimate: Bool = false,
                 positionTime: Date? = nil, signalLost: Bool = false, endedText: String? = nil, isManual: Bool = false,
-                isDemo: Bool = false, altitudeUnit: AltitudeUnit = .feet, speedUnit: SpeedUnit = .knots, photoKey: String? = nil) {
+                isDemo: Bool = false, altitudeUnit: AltitudeUnit = .feet, speedUnit: SpeedUnit = .knots, photoKey: String? = nil, photoAuthor: String? = nil, photoLicense: String? = nil) {
         self.callsign = callsign; self.aircraftTitle = aircraftTitle; self.aircraftTitleIsModelName = aircraftTitleIsModelName
         self.operatorName = operatorName; self.registration = registration; self.altitudeMeters = altitudeMeters
         self.speedKmh = speedKmh; self.headingDegrees = headingDegrees; self.departureCode = departureCode
@@ -43,11 +46,13 @@ public struct FlightActivityState: Codable, Hashable, Sendable {
         self.positionTime = positionTime; self.signalLost = signalLost; self.endedText = endedText
         self.isManual = isManual; self.isDemo = isDemo; self.altitudeUnit = altitudeUnit; self.speedUnit = speedUnit
         self.photoKey = photoKey
+        self.photoAuthor = photoAuthor
+        self.photoLicense = photoLicense
     }
 
     /// Builds the state from what is actually known. `detail` must already be verified to belong to this airframe.
     public static func make(target: TrackedTarget, detail: FlightDetail?, isManual: Bool, isDemo: Bool,
-                            altitudeUnit: AltitudeUnit, speedUnit: SpeedUnit, photoKey: String? = nil) -> FlightActivityState {
+                            altitudeUnit: AltitudeUnit, speedUnit: SpeedUnit, photoKey: String? = nil, photo: AircraftPhoto? = nil) -> FlightActivityState {
         let a = target.aircraft
         let model = detail?.model
         let airlineCode = a.airlineICAO ?? detail?.airlineICAO
@@ -82,7 +87,8 @@ public struct FlightActivityState: Codable, Hashable, Sendable {
             isDemo: isDemo,
             altitudeUnit: altitudeUnit,
             speedUnit: speedUnit,
-            photoKey: photoKey)
+            photoKey: photoKey, photoAuthor: photoKey == nil ? nil : photo?.author,
+            photoLicense: photoKey == nil ? nil : photo?.licenseName)
     }
 }
 
