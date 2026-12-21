@@ -85,12 +85,6 @@ public enum MockAircraftFactory {
                         status: s.status, updated: signalTime)
     }
 
-    static let demoModels: [String: (model: String, manufacturer: String)] = [
-        "A320": ("Airbus A320", "AIRBUS"), "A359": ("Airbus A350-900", "AIRBUS"), "B789": ("Boeing 787-9", "BOEING"),
-        "AT76": ("ATR 72-600", "ATR"), "BCS3": ("Airbus A220-300", "AIRBUS"), "B38M": ("Boeing 737 MAX 8", "BOEING"),
-        "A21N": ("Airbus A321neo", "AIRBUS"), "B77W": ("Boeing 777-300ER", "BOEING"), "A333": ("Airbus A330-300", "AIRBUS"),
-        "GLF6": ("Gulfstream G650", "GULFSTREAM"),
-    ]
 
     /// Demo flight details: model name from the type, and an arrival time that is stable within the hour.
     public static func detail(for id: FlightIdentifier, around anchor: Coordinate, at date: Date = .now) -> FlightDetail? {
@@ -103,10 +97,10 @@ public enum MockAircraftFactory {
         let seedMinutes = Double(abs(a.id.hashValueStable) % 240 + 25)
         let hourStart = (date.timeIntervalSince1970 / 3600).rounded(.down) * 3600
         let arrival = Date(timeIntervalSince1970: hourStart + seedMinutes * 60 + 3600)
-        let model = a.aircraftICAO.flatMap { demoModels[$0] }
+        let model = AircraftTypeDirectory.name(icao: a.aircraftICAO)
         return FlightDetail(flightIATA: a.flightIATA, flightICAO: a.flightICAO, flightNumber: a.flightNumber,
                             airlineIATA: a.airlineIATA, airlineICAO: a.airlineICAO, registration: a.registration, hex: a.hex,
-                            aircraftICAO: a.aircraftICAO, model: model?.model, manufacturer: model?.manufacturer,
+                            aircraftICAO: a.aircraftICAO, model: model, manufacturer: model.map { String($0.split(separator: " ")[0]).uppercased() },
                             departure: .init(iata: a.departureIATA, scheduled: arrival.addingTimeInterval(-3 * 3600)),
                             arrival: .init(iata: a.arrivalIATA, scheduled: arrival.addingTimeInterval(-300), estimated: arrival),
                             durationMinutes: 180, status: a.status, position: a, fetchedAt: date)

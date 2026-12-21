@@ -151,3 +151,99 @@ private final class Recorder: HTTPTransport, @unchecked Sendable {
         return out as Data
     }
 }
+
+@Suite struct TypePhotoTests {
+    @Test func directoryDecodesKnownCodesOnly() {
+        #expect(AircraftTypeDirectory.name(icao: "a359") == "Airbus A350-900")
+        #expect(AircraftTypeDirectory.name(icao: "B38M") == "Boeing 737 MAX 8")
+        #expect(AircraftTypeDirectory.name(icao: "ZZZZ") == nil)
+        #expect(AircraftTypeDirectory.name(icao: nil) == nil)
+    }
+
+    @Test func typeMatchingRules() {
+        #expect(PhotoMatching.typeScore(title: "Finnair Airbus A350-941 OH-LWB.jpg", model: "Airbus A350-900") == 2)
+        #expect(PhotoMatching.typeScore(title: "Airbus A350-1041 F-HTYA.jpg", model: "Airbus A350-900") == 1)  // family only
+        #expect(PhotoMatching.typeScore(title: "Airbus A3500 concept.jpg", model: "Airbus A350-900") == nil)
+        #expect(PhotoMatching.typeScore(title: "A350 cabin.jpg", model: "Airbus A350-900") == nil)
+        // Numbers-only families need the manufacturer too.
+        #expect(PhotoMatching.typeScore(title: "Finnair ATR 72-500 OH-ATB.jpg", model: "ATR 72-600") == 1)
+        #expect(PhotoMatching.typeScore(title: "Route 72 bus.jpg", model: "ATR 72-600") == nil)
+        #expect(PhotoMatching.typeScore(title: "Ryanair Boeing 737 MAX 8 EI-HEA.jpg", model: "Boeing 737 MAX 8") == 2)
+        #expect(PhotoMatching.typeScore(title: "737 at night.jpg", model: "Boeing 737 MAX 8") == nil)
+    }
+
+    @Test func typeProviderLabelsResultAsSimilar() async throws {
+        let hit = commonsJSON([("Airbus A350-941 OH-LWB.jpg", "CC BY 2.0", 800, 500, "image/jpeg"),
+                               ("Airbus A350-1041.jpg", "CC BY 2.0", 1200, 800, "image/jpeg")])
+        let t = Recorder([hit])
+        let photo = try await WikimediaCommonsPhotoProvider(transport: t).photo(model: "Airbus A350-900")
+        #expect(photo?.title == "Airbus A350-941 OH-LWB.jpg")      // exact variant beats the larger family match
+        #expect(photo?.similarTypeName == "Airbus A350-900")
+        #expect(t.requests.count == 1)
+        #expect(PhotoFileStore.typeKey(for: "Airbus A350-900") == "TYPE-AIRBUSA350-900")
+    }
+
+    @Test func activityStateFlagsSimilarPhotoAndDecodesOldContent() throws {
+        var photo = AircraftPhoto(registration: "", imageURL: URL(string: "https://upload.wikimedia.org/a.jpg")!,
+                                  licenseName: "CC BY 2.0", source: "Wikimedia Commons")
+        photo.similarTypeName = "Airbus A350-900"
+        let a = Aircraft(hex: "461f2a", aircraftICAO: "A359", coordinate: .init(latitude: 60, longitude: 25))
+        let t = TrackedTarget(aircraft: a, startedAt: .now, lastSeenAt: .now)
+        let s = FlightActivityState.make(target: t, detail: nil, isManual: false, isDemo: false, altitudeUnit: .feet,
+                                         speedUnit: .knots, photoKey: "TYPE-AIRBUSA350-900", photo: photo)
+        #expect(s.photoIsSimilarType == true)
+        #expect(s.aircraftTitle == "Airbus A350-900")             // decoded from the ICAO type, no API call
+        // Content encoded by the previous version (no photoIsSimilarType key) still decodes.
+        var json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(s)) as! [String: Any]
+        json.removeValue(forKey: "photoIsSimilarType")
+        let old = try JSONDecoder().decode(FlightActivityState.self, from: JSONSerialization.data(withJSONObject: json))
+        #expect(old.photoIsSimilarType == nil)
+    }
+}
+
+@Suite struct PhotoProviderErrorTests {
+    @Test func serviceErrorThrowsInsteadOfMeaningNoPhoto() async {
+        let busy = Data(#"{"error":{"code":"cirrussearch-too-busy-error","info":"Search is currently too busy."}}"#.utf8)
+        let p = WikimediaCommonsPhotoProvider(transport: Recorder([busy, busy, busy]), busyRetryDelays: [.zero, .zero])
+        await #expect(throws: PhotoProviderError.service("cirrussearch-too-busy-error")) {
+            _ = try await p.photo(model: "Airbus A350-900")
+        }
+    }
+
+    @Test func busyIsRetriedThenSucceeds() async throws {
+        let busy = Data(#"{"error":{"code":"cirrussearch-too-busy-error"}}"#.utf8)
+        let hit = commonsJSON([("Airbus A350-941 OH-LWB.jpg", "CC BY 2.0", 800, 500, "image/jpeg")])
+        let t = Recorder([busy, hit])
+        let photo = try await WikimediaCommonsPhotoProvider(transport: t, busyRetryDelays: [.zero]).photo(model: "Airbus A350-900")
+        #expect(photo?.similarTypeName == "Airbus A350-900")
+        #expect(t.requests.count == 2)
+    }
+
+    @Test func otherErrorsAreNotRetried() async {
+        let bad = Data(#"{"error":{"code":"badvalue"}}"#.utf8)
+        let t = Recorder([bad, bad])
+        await #expect(throws: PhotoProviderError.service("badvalue")) {
+            _ = try await WikimediaCommonsPhotoProvider(transport: t, busyRetryDelays: [.zero]).photo(model: "Airbus A350-900")
+        }
+        #expect(t.requests.count == 1)
+    }
+}
+
+/// Live check against Wikimedia Commons (free, no key). Off by default; run with AVIATIONLIVE_NETWORK_TESTS=1.
+@Suite(.enabled(if: ProcessInfo.processInfo.environment["AVIATIONLIVE_NETWORK_TESTS"] == "1"))
+struct LiveCommonsTests {
+    let provider = WikimediaCommonsPhotoProvider(transport: URLSession(configuration: .ephemeral))
+
+    @Test func exactRegistration() async throws {
+        let p = try #require(try await provider.photo(registration: "OH-LWA"))
+        #expect(PhotoMatching.titleMatches(p.title ?? "", registration: "OH-LWA"))
+        #expect(PhotoLicensePolicy.isAcceptable(p.licenseName) && p.similarTypeName == nil)
+    }
+
+    @Test func similarType() async throws {
+        let p = try #require(try await provider.photo(model: "Airbus A350-900"))
+        #expect(p.similarTypeName == "Airbus A350-900")
+        #expect(PhotoMatching.typeScore(title: p.title ?? "", model: "Airbus A350-900") != nil)
+        #expect(PhotoLicensePolicy.isAcceptable(p.licenseName))
+    }
+}

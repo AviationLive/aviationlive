@@ -228,6 +228,16 @@ struct FlightPhoto: View {
     var body: some View {
         ZStack(alignment: .bottomLeading) {
             FlightPhotoContent(photoKey: state.photoKey)
+            if state.photoIsSimilarType == true {
+                // Not this airframe: say so on the photo itself.
+                Text("SIMILAR AIRCRAFT")
+                    .font(.system(size: 8, weight: .heavy)).foregroundStyle(.white)
+                    .padding(.horizontal, 5).padding(.vertical, 2)
+                    .background(.black.opacity(0.55), in: Capsule())
+                    .padding(6)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .accessibilityLabel("Photo of a similar aircraft, not this one")
+            }
             LinearGradient(colors: [.clear, .black.opacity(0.55)], startPoint: .center, endPoint: .bottom)
             VStack(alignment: .leading, spacing: 1) {
                 FlightStatusLine(state: state, isStale: isStale, onPhoto: true)

@@ -554,3 +554,50 @@ New DEBUG-only hooks: `-openAircraft <id>`, `-settingsScrollTo api|photos|about`
 ### Not verified
 - Installation on the iPhone 15 Pro, App Groups under the Personal Team, the real Lock Screen and Dynamic Island, VoiceOver by ear, and real-data behaviour (not run to avoid spending calls). All are in the checklist for the user.
 - Minor UX note: the detail sheet of the *automatically* tracked aircraft still offers "Track this flight", which promotes it to manual tracking. This is correct behaviour; a clearer label could be considered in review.
+
+## Phase 9 — Final review (2026-12-21)
+
+### Fixed in review
+- **A dismissed Live Activity came back.** If the user swiped the activity away, the next sync started a new one for the same aircraft. The controller now remembers the dismissed aircraft and does not restart for it. The memory is cleared when the target changes or Live Activities are turned off.
+- **Spec gap from Phase 6: no type-photo fallback.** Spec 5.1 asks for a photo of the same aircraft type when no exact-registration photo exists. Added:
+  - `AircraftTypeDirectory`: about 60 common ICAO Doc 8643 designators mapped to model names, a local table with no API call. It also gives the Live Activity a model name when AirLabs details are missing.
+  - `PhotoMatching.typeScore`: the family token must appear in the file name. Numbers-only families such as "ATR 72" also need the manufacturer. A variant match (e.g. "A350-9") scores higher, and "A3500" is rejected.
+  - Lookup order: exact registration, then same type, then the illustration.
+  - Type photos are **always labelled**: a "SIMILAR AIRCRAFT" badge on the Live Activity; "Similar aircraft (model), not REG" in the detail view; adjusted VoiceOver labels.
+  - Demo aircraft get type photos only, because their registrations are invented.
+- **Commons errors were read as "no photo".** Wikimedia Commons reports problems such as "search too busy" as HTTP 200 with an `error` object. Those responses were parsed as zero results and then cached as "none" for 7 days. This happened during the review. Now:
+  - such responses throw and are never cached;
+  - "busy" is retried twice (after 1.5 s and 4 s);
+  - failed lookups are retried automatically at most every 5 minutes.
+  - The two bad cache entries in the simulator were removed.
+- **Older Live Activity content still decodes.** `photoIsSimilarType` is optional, and a test decodes content encoded without it.
+
+### Review checklist
+| Check | Result |
+|---|---|
+| Exposed credentials | None. The key is in the Keychain only (`AfterFirstUnlockThisDeviceOnly`). The git history scan (9 commits) found no key values, private keys or team IDs. `Signing.xcconfig.local` is gitignored; the committed example holds the placeholder `ABCDE12345`. The key is never logged or shown after entry. |
+| HTTPS only | Yes. airlabs.co and *.wikimedia.org are HTTPS. Downloads are restricted to `https://*.wikimedia.org`. There are no ATS exceptions. The only `http://` strings are the standard plist DOCTYPE lines. |
+| Network and battery | AirLabs is polled only in the foreground while tracking, every 5 min by default, and skipped when the device has not moved and data is fresh. There is no background location and no background refresh. The Live Activity updates locally with no push server. Photos are fetched once and cached (30 days found, 7 days none), downscaled to 480 px, and the cache is evicted when it grows past its limit. |
+| Quota | Every call is counted before it is sent, failures included. Limits: 30/day (20 automatic, 10 manual), 950/month (50 kept in reserve). The reset day is configurable, and usage from elsewhere can be added. Identical requests are merged. Photo lookups use no AirLabs calls. |
+| ActivityKit | Local updates only (`pushType: nil`); a staleDate; ends 30 min after landing; existing activities are adopted on launch; dismissal is respected (fixed above); text is capped with `dynamicTypeSize`; the layouts were captured. |
+| Error states | Missing key, invalid or expired key, minute/hour/month limits, quota exhausted, offline, invalid JSON, location denied, no aircraft, signal lost, Commons busy or failed. Each shows a reason and, where useful, a retry. |
+| Permissions | Location "When In Use" only, with a purpose string. No background modes, notifications, photo library, contacts or tracking. App Group for the widget photo cache only. |
+| Paid services | None. AirLabs free plan (1,000 calls/month), free Apple Personal Team, Wikimedia Commons (free, no key). |
+| Dependencies | No third-party Swift packages. Apple frameworks only: SwiftUI, MapKit, CoreLocation, ActivityKit, WidgetKit, ImageIO, Security. XcodeGen 2.49.1 (Homebrew, dev tool only) generates the project from `project.yml`. |
+| Publishing | Nothing published. No git remote. The only network requests in this review were Wikimedia Commons lookups (free; registration and type names only). |
+
+### Tests and builds
+- `swift test`: **90/90 pass** in 18 suites, including 2 opt-in live Commons tests (`AVIATIONLIVE_NETWORK_TESTS=1`; they ran and passed once).
+  - New tests: type directory, type matching rules, type provider labelling, decoding of older content, Commons error not meaning "no photo", busy retry, no retry for other errors.
+- Debug and Release simulator builds succeed with no Swift warnings. The Release binary contains 0 debug launch options.
+
+### Screenshots added (`Screenshots/final/`, demo data confirmed on first)
+- 11: Dynamic Island compact, minimal, compact without arrival, and expanded; Lock Screen with the exact-registration photo (OH-LWA, CC BY 2.0).
+- 12: Live Activity with a **similar-type** photo (A350-900, CC BY-SA 4.0) and the "SIMILAR AIRCRAFT" badge.
+- 13: demo aircraft detail with an ATR 72 type photo.
+- 14–15: iPhone 17e (smaller screen) Nearby and Live Activity layouts.
+
+### Not verified
+- Everything that needs the physical iPhone 15 Pro: installation with the Personal Team, the App Group under free signing, the real Lock Screen and Dynamic Island, VoiceOver by ear, and battery use over a real session.
+- Real AirLabs data end to end in this phase. It was not run, to avoid spending the user's calls; the client was verified in Phase 3 with the user's key.
+- The type table covers common airliners and business jets only. Codes outside it show the raw ICAO code and get no type photo.

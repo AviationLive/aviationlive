@@ -10,6 +10,9 @@ final class LiveActivityController {
     private(set) var lastError: String?
     private var current: Activity<FlightActivityAttributes>?
     private var lastState: FlightActivityState?
+    /// Aircraft whose activity the user swiped away. Not restarted for that aircraft; cleared when the target changes
+    /// or Live Activities are switched off and on.
+    private var dismissedTargetID: String?
 
     init() {
         // Adopt an activity left from a previous launch; end any duplicates.
@@ -29,9 +32,19 @@ final class LiveActivityController {
     /// Brings the activity in line with the tracking state. Safe to call often: unchanged content is not re-sent.
     func sync(targetID: String?, state: FlightActivityState?, enabled: Bool, staleAfter: TimeInterval) async {
         guard enabled, let targetID, let state else {
+            if !enabled { dismissedTargetID = nil }
             await endCurrent(finalState: nil, dismissal: .immediate)
             return
         }
+        if dismissedTargetID != targetID { dismissedTargetID = nil }
+        if let activity = current, activity.attributes.targetID == targetID,
+           activity.activityState == .dismissed || activity.activityState == .ended {
+            // Removed by the user (or by iOS after its time limit): do not bring it back for the same aircraft.
+            dismissedTargetID = targetID
+            current = nil
+            lastState = nil
+        }
+        if dismissedTargetID == targetID { return }
         let content = ActivityContent(state: state, staleDate: state.staleDate(staleAfter: staleAfter))
 
         if let activity = current, activity.attributes.targetID == targetID,

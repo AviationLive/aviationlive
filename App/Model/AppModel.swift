@@ -407,30 +407,51 @@ final class AppModel {
         detail(for: aircraft)?.registration ?? aircraft.registration
     }
 
+    /// Model name from AirLabs' flight details, else decoded from the ICAO type code.
+    func modelName(for aircraft: Aircraft) -> String? {
+        detail(for: aircraft)?.model ?? AircraftTypeDirectory.name(icao: aircraft.aircraftICAO ?? detail(for: aircraft)?.aircraftICAO)
+    }
+
+    /// What a photo lookup may use. Demo registrations are invented, so demo aircraft only get type photos.
+    private func photoQuery(for aircraft: Aircraft) -> (registration: String?, model: String?) {
+        (isDemoData ? nil : registration(for: aircraft), modelName(for: aircraft))
+    }
+
     /// Why no photo is looked up for this aircraft, or nil if a lookup is allowed.
     func photoUnavailableReason(for aircraft: Aircraft) -> String? {
         if !settings.liveActivityShowsPhoto { return "Aircraft photos are turned off in Settings." }
-        if isDemoData { return "Photos are not looked up for demo aircraft (their registrations are invented)." }
-        if registration(for: aircraft) == nil { return "Registration unavailable, so no photo can be matched." }
+        let q = photoQuery(for: aircraft)
+        if q.registration == nil && q.model == nil {
+            return isDemoData ? "Demo aircraft of an unknown type have no photo."
+                              : "Registration and type unavailable, so no photo can be matched."
+        }
         return nil
     }
 
-    func photoState(for aircraft: Aircraft) -> PhotoState? {
-        registration(for: aircraft).flatMap { photos[PhotoFileStore.key(for: $0)] }
+    private func photoKey(for aircraft: Aircraft) -> String {
+        let q = photoQuery(for: aircraft)
+        return "\(q.registration.map(PhotoFileStore.key(for:)) ?? "-")|\(q.model.map(PhotoFileStore.typeKey(for:)) ?? "-")"
     }
 
-    /// Looks up a photo once per registration (results are also cached on disk). Free: no AirLabs calls.
+    func photoState(for aircraft: Aircraft) -> PhotoState? { photos[photoKey(for: aircraft)] }
+    @ObservationIgnored private var photoFailedAt: [String: Date] = [:]
+
+    /// Looks up a photo once per aircraft identity (results are also cached on disk). Free: no AirLabs calls.
     func loadPhoto(for aircraft: Aircraft, retry: Bool = false) {
-        guard photoUnavailableReason(for: aircraft) == nil, let reg = registration(for: aircraft) else { return }
-        let key = PhotoFileStore.key(for: reg)
+        guard photoUnavailableReason(for: aircraft) == nil else { return }
+        let q = photoQuery(for: aircraft)
+        let key = photoKey(for: aircraft)
         switch photos[key] {
         case .loading?, .found?, PhotoState.none?: return
-        case .failed? where !retry: return
+        case .failed? where !retry:
+            // Failures are retried automatically, at most every 5 minutes.
+            if let at = photoFailedAt[key], Date.now.timeIntervalSince(at) < 300 { return }
         default: break
         }
         photos[key] = .loading
         Task {
-            let result = await photoService.photo(registration: reg)
+            let result = await photoService.photo(registration: q.registration, model: q.model)
+            if case .failed = result { photoFailedAt[key] = .now } else { photoFailedAt[key] = nil }
             photos[key] = result
         }
     }

@@ -36,18 +36,33 @@ actor AircraftPhotoService {
 
     var isStorageAvailable: Bool { files != nil }
 
-    func photo(registration: String) async -> PhotoState {
-        let key = PhotoFileStore.key(for: registration)
-        guard key.count >= 3 else { return .none }
+    /// Exact registration first (when given); otherwise or failing that, a photo of the same model, disclosed as such.
+    func photo(registration: String?, model: String?) async -> PhotoState {
+        var failure: PhotoState?
+        if let registration, PhotoFileStore.key(for: registration).count >= 3 {
+            let r = await merged(PhotoFileStore.key(for: registration)) { await self.resolve(key: $0) { try await self.provider.photo(registration: registration) } }
+            if case .found = r { return r }
+            if case .failed = r { failure = r }
+        }
+        if let model {
+            let r = await merged(PhotoFileStore.typeKey(for: model)) { await self.resolve(key: $0) { try await self.provider.photo(model: model) } }
+            if case .found = r { return r }
+            if case .failed = r { failure = failure ?? r }
+        }
+        return failure ?? .none
+    }
+
+    /// Identical lookups in flight share one task.
+    private func merged(_ key: String, _ work: @escaping @Sendable (String) async -> PhotoState) async -> PhotoState {
         if let running = inFlight[key] { return await running.value }
-        let task = Task { await self.resolve(registration: registration, key: key) }
+        let task = Task { await work(key) }
         inFlight[key] = task
         let result = await task.value
         inFlight[key] = nil
         return result
     }
 
-    private func resolve(registration: String, key: String) async -> PhotoState {
+    private func resolve(key: String, lookup: @Sendable () async throws -> AircraftPhoto?) async -> PhotoState {
         guard let files else { return .failed("Photo storage is unavailable (App Group not enabled).") }
         switch await lookups.entry(for: key) {
         case PhotoLookupCache.Entry.none?:
@@ -57,12 +72,15 @@ actor AircraftPhotoService {
             return await download(photo, key: key, files: files)
         case nil:
             do {
-                guard let photo = try await provider.photo(registration: registration) else {
+                guard let photo = try await lookup() else {
                     await lookups.store(.none, for: key)
                     return .none
                 }
                 await lookups.store(.found(photo), for: key)
                 return await download(photo, key: key, files: files)
+            } catch PhotoProviderError.service {
+                // Not cached: retried later.
+                return .failed("Wikimedia Commons is busy right now. The photo will be looked up again shortly.")
             } catch {
                 // Not cached: a network failure is retried next time.
                 return .failed("Photo lookup failed. Check your connection.")

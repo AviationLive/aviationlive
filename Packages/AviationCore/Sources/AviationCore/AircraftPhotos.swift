@@ -19,6 +19,9 @@ public struct AircraftPhoto: Codable, Hashable, Sendable {
     public var source: String
     public var width: Int?
     public var height: Int?
+    /// Set when this is a photo of *another* aircraft of the same type (e.g. "Airbus A350-900"); nil when it shows
+    /// the exact registration. Always disclosed in the UI.
+    public var similarTypeName: String?
 
     public init(registration: String, title: String? = nil, imageURL: URL, pageURL: URL? = nil, author: String? = nil, licenseName: String,
                 licenseURL: URL? = nil, attributionRequired: Bool = true, source: String, width: Int? = nil, height: Int? = nil) {
@@ -34,10 +37,21 @@ public struct AircraftPhoto: Codable, Hashable, Sendable {
     }
 }
 
+public enum PhotoProviderError: Error, Equatable {
+    /// The photo service answered with an error (busy, rate limited, bad request).
+    case service(String)
+}
+
 /// A source of airframe photos. Implementations must only return photos whose licence permits display in this app.
 public protocol AircraftPhotoProvider: Sendable {
     var name: String { get }
     func photo(registration: String) async throws -> AircraftPhoto?
+    /// A photo of any aircraft of this model, used only when no exact-registration photo exists.
+    func photo(model: String) async throws -> AircraftPhoto?
+}
+
+extension AircraftPhotoProvider {
+    public func photo(model: String) async throws -> AircraftPhoto? { nil }
 }
 
 // MARK: - Licence and matching rules
@@ -80,6 +94,48 @@ public enum PhotoMatching {
         return variants.contains { containsToken(upper, $0) }
     }
 
+    /// Type matching for "similar aircraft" photos. Returns nil to reject, otherwise a score (2 = exact variant).
+    /// Requires the family code as a whole token (A350, 737, CRJ900); a numbers-only family such as ATR "72" must
+    /// also have the manufacturer in the title.
+    public static func typeScore(title: String, model: String) -> Int? {
+        let lower = title.lowercased()
+        if excludedWords.contains(where: { lower.contains($0) }) { return nil }
+        let words = model.uppercased().split(separator: " ").map(String.init)
+        guard let tokenIndex = words.firstIndex(where: { $0.contains(where: \.isNumber) }) else { return nil }
+        let token = words[tokenIndex]                                   // "A350-900", "737", "72-600", "CRJ900"
+        let family = String(token.split(separator: "-").first ?? Substring(token))
+        let upper = title.uppercased()
+        guard containsFamily(upper, family) else { return nil }
+        if family.allSatisfy(\.isNumber), family.count < 3 || tokenIndex > 0 {
+            guard let maker = words.first, tokenIndex > 0, upper.contains(maker) else { return nil }
+        }
+        // Variant hint: "A350-9" for A350-900, "MAX 8" for 737 MAX 8.
+        var hint: String?
+        if let dash = token.firstIndex(of: "-"), token.index(after: dash) < token.endIndex {
+            hint = String(token[...token.index(after: dash)])
+        } else if tokenIndex + 1 < words.count {
+            hint = words[(tokenIndex + 1)...].joined(separator: " ")
+        }
+        if let hint, upper.contains(hint) || upper.replacingOccurrences(of: " ", with: "").contains(hint.replacingOccurrences(of: " ", with: "")) {
+            return 2
+        }
+        return 1
+    }
+
+    /// Family token not followed by another digit or letter ("A350" matches "A350-941", not "A3500" or "A350X").
+    private static func containsFamily(_ upper: String, _ family: String) -> Bool {
+        var search = upper.startIndex..<upper.endIndex
+        while let r = upper.range(of: family, range: search) {
+            let before = r.lowerBound == upper.startIndex ? nil : upper[upper.index(before: r.lowerBound)]
+            let after = r.upperBound == upper.endIndex ? nil : upper[r.upperBound]
+            let okBefore = before.map { !($0.isLetter || $0.isNumber) } ?? true
+            let okAfter = after.map { !($0.isLetter || $0.isNumber) } ?? true
+            if okBefore && okAfter { return true }
+            search = r.upperBound..<upper.endIndex
+        }
+        return false
+    }
+
     private static func containsToken(_ haystack: String, _ token: String) -> Bool {
         var search = haystack.startIndex..<haystack.endIndex
         while let r = haystack.range(of: token, range: search) {
@@ -102,9 +158,13 @@ public struct WikimediaCommonsPhotoProvider: AircraftPhotoProvider {
     let transport: HTTPTransport
     let userAgent: String
     let thumbnailWidth: Int
+    /// Waits before retrying when Commons reports it is busy (intermittent on its search backend).
+    let busyRetryDelays: [Duration]
 
-    public init(transport: HTTPTransport, userAgent: String = "AviationLive/0.1 (private personal iOS app)", thumbnailWidth: Int = 640) {
+    public init(transport: HTTPTransport, userAgent: String = "AviationLive/0.1 (private personal iOS app)", thumbnailWidth: Int = 640,
+                busyRetryDelays: [Duration] = [.milliseconds(1500), .seconds(4)]) {
         self.transport = transport; self.userAgent = userAgent; self.thumbnailWidth = thumbnailWidth
+        self.busyRetryDelays = busyRetryDelays
     }
 
     public func photo(registration: String) async throws -> AircraftPhoto? {
@@ -116,6 +176,37 @@ public struct WikimediaCommonsPhotoProvider: AircraftPhotoProvider {
         let bySearch = try await candidates(generator: [
             "generator": "search", "gsrsearch": "intitle:\"\(reg)\" filetype:bitmap", "gsrnamespace": "6", "gsrlimit": "20"])
         return Self.best(bySearch, registration: reg)
+    }
+
+    public func photo(model: String) async throws -> AircraftPhoto? {
+        let clean = model.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard clean.count >= 3, clean.count <= 60 else { return nil }
+        let words = clean.split(separator: " ")
+        guard let token = words.first(where: { $0.contains(where: \.isNumber) }) else { return nil }
+        let family = token.split(separator: "-").first.map(String.init) ?? String(token)
+        let found = try await candidates(generator: [
+            "generator": "search", "gsrsearch": "intitle:\"\(family)\" \(clean) filetype:bitmap",
+            "gsrnamespace": "6", "gsrlimit": "30"])
+        return Self.bestOfType(found, model: clean)
+    }
+
+    /// Best type match: exact variant first, then landscape, then size.
+    static func bestOfType(_ candidates: [AircraftPhoto], model: String) -> AircraftPhoto? {
+        let scored = candidates.compactMap { p -> (AircraftPhoto, Int)? in
+            PhotoMatching.typeScore(title: p.title ?? "", model: model).map { (p, $0) }
+        }
+        let chosen = scored.max { a, b in
+            func key(_ x: (AircraftPhoto, Int)) -> (Int, Int, Int) {
+                let w = x.0.width ?? 0, h = x.0.height ?? 0
+                let landscape = w > h && h > 0 && Double(w) / Double(h) <= 2.2 ? 1 : 0
+                return (x.1, landscape, w * h)
+            }
+            return key(a) < key(b)
+        }
+        guard var photo = chosen?.0 else { return nil }
+        photo.registration = ""
+        photo.similarTypeName = model
+        return photo
     }
 
     func request(_ params: [String: String]) -> URLRequest {
@@ -130,11 +221,36 @@ public struct WikimediaCommonsPhotoProvider: AircraftPhotoProvider {
     }
 
     func candidates(generator: [String: String]) async throws -> [AircraftPhoto] {
+        var delays = busyRetryDelays[...]
+        while true {
+            do {
+                return try await candidatesOnce(generator: generator)
+            } catch PhotoProviderError.service(let code) where Self.isBusy(code) && !delays.isEmpty {
+                try await Task.sleep(for: delays.removeFirst())
+            }
+        }
+    }
+
+    static func isBusy(_ code: String) -> Bool {
+        code.contains("too-busy") || code == "maxlag" || code == "ratelimited"
+    }
+
+    func candidatesOnce(generator: [String: String]) async throws -> [AircraftPhoto] {
         let (data, response) = try await transport.send(request(generator))
         if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
             throw URLError(.badServerResponse)
         }
+        // Commons reports problems (e.g. "search too busy") as HTTP 200 with an `error` object. That must fail the
+        // lookup (not cached, retried later), never be read as "no photo exists".
+        if let failure = try? JSONDecoder().decode(ErrorResponse.self, from: data), let code = failure.error?.code {
+            throw PhotoProviderError.service(code)
+        }
         return Self.parse(data)
+    }
+
+    struct ErrorResponse: Decodable {
+        struct Body: Decodable { var code: String? }
+        var error: Body?
     }
 
     // Response parsing (formatversion=2).
@@ -275,6 +391,9 @@ public struct PhotoFileStore: Sendable {
     }
 
     public static func key(for registration: String) -> String { PhotoMatching.normalize(registration) }
+
+    /// Key for a type photo, shared by all aircraft of that model ("TYPE-AIRBUSA350-900").
+    public static func typeKey(for model: String) -> String { "TYPE-" + PhotoMatching.normalize(model) }
 
     public func fileURL(for key: String) -> URL { directory.appendingPathComponent("\(key).jpg") }
 

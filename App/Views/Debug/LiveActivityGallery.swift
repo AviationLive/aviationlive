@@ -13,6 +13,13 @@ struct LiveActivityGallery: View {
         guard let i = args.firstIndex(of: "-galleryPhotoRegistration"), i + 1 < args.count else { return nil }
         return args[i + 1]
     }
+    /// `-galleryPhotoModel "Airbus A350-900"` fetches a similar-type photo instead.
+    static func argument(_ name: String) -> String? {
+        let args = ProcessInfo.processInfo.arguments
+        guard let i = args.firstIndex(of: name), i + 1 < args.count else { return nil }
+        return args[i + 1]
+    }
+    static var islandFirst: Bool { ProcessInfo.processInfo.arguments.contains("-galleryIslandFirst") }
     @State private var photoKey: String?
     @State private var photo: AircraftPhoto?
     @State private var photoStatus = ""
@@ -24,7 +31,8 @@ struct LiveActivityGallery: View {
         positionTime: .now.addingTimeInterval(-40), isManual: true, isDemo: true) }
 
     var full: FlightActivityState {
-        var s = baseFull; s.photoKey = photoKey; s.photoAuthor = photo?.author; s.photoLicense = photo?.licenseName; s.isDemo = photoKey == nil; return s
+        var s = baseFull; s.photoKey = photoKey; s.photoAuthor = photo?.author; s.photoLicense = photo?.licenseName;
+        s.photoIsSimilarType = photo.map { $0.similarTypeName != nil }; s.isDemo = photoKey == nil; return s
     }
 
     var sparse: FlightActivityState {
@@ -38,6 +46,14 @@ struct LiveActivityGallery: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
+                if Self.islandFirst {
+                    label("Dynamic Island · compact and minimal")
+                    HStack(spacing: 16) { compact(full); minimal(full) }
+                    label("Dynamic Island · compact, no arrival time")
+                    compact(sparse)
+                    label("Dynamic Island · expanded")
+                    expanded(full)
+                }
                 if !photoStatus.isEmpty { label(photoStatus) }
                 label("Lock Screen · full data")
                 lockScreen(full)
@@ -54,9 +70,10 @@ struct LiveActivityGallery: View {
         }
         .background(Color(white: 0.12))
         .task {
-            guard let reg = Self.photoRegistration else { return }
-            photoStatus = "Photo lookup for \(reg)…"
-            switch await AircraftPhotoService().photo(registration: reg) {
+            let reg = Self.photoRegistration, model = Self.argument("-galleryPhotoModel")
+            guard reg != nil || model != nil else { return }
+            photoStatus = "Photo lookup…"
+            switch await AircraftPhotoService().photo(registration: reg, model: model) {
             case .found(let p, let key): photoKey = key; photo = p; photoStatus = "Photo: \(p.title ?? "") · \(p.licenseName)"
             case .none: photoStatus = "No acceptable photo for \(reg)"
             case .failed(let m): photoStatus = m
