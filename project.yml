@@ -94,4 +94,4 @@ schemes:
       targets:
         - package: AviationCore/AviationCoreTests
     run:
-      config: Debug
+      config: Release   # Xcode "Run" installs an optimised Release build (no debug-only launch options)

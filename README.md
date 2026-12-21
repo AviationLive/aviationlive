@@ -120,7 +120,7 @@ In the Settings tab:
 1. Make the changes on the `develop` branch (`git switch develop`).
 2. Edit `project.yml` for targets and settings, then run `xcodegen generate`.
 3. Run the tests: `cd Packages/AviationCore && swift test`.
-4. Run from Xcode onto the iPhone. Data, the key and settings are kept across re-installs; deleting the app removes them.
+4. Run from Xcode onto the iPhone. The scheme's Run action uses the **Release** configuration (optimised, no debug-only screenshot options). For debugging, change it under Product → Scheme → Edit Scheme → Run → Build Configuration, or `run: config:` in `project.yml`. Data, the key and settings are kept across re-installs; deleting the app removes them.
 5. Bump `MARKETING_VERSION` in `project.yml` if you want the version in Settings → About to change.
 
 ## Back up and restore
