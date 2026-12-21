@@ -9,9 +9,9 @@ struct TrackingCard: View {
     var body: some View {
         let engine = model.tracking
         VStack(alignment: .leading, spacing: 10) {
-            HStack {
+            AdaptiveStack(spacing: 8) {
                 modeBadge(engine.mode)
-                Spacer()
+                AdaptiveSpacer()
                 if engine.mode == .manual {
                     Button(model.settings.automaticTrackingEnabled ? "Return to automatic" : "Stop tracking") { model.stopTracking() }
                         .font(.caption.weight(.semibold))
@@ -67,7 +67,7 @@ struct TrackingCard: View {
                 Image(systemName: "chevron.right").foregroundStyle(.tertiary)
             }
             RouteText(from: a.departureCode, to: a.arrivalCode).font(.headline)
-            HStack(spacing: 16) {
+            AdaptiveStack(spacing: 16) {
                 stat("ALT", f.altitude(meters: a.altitudeMeters))
                 stat("GS", f.speed(kmh: a.groundSpeedKmh))
                 if let r = model.ranked(a) { stat("DIST", f.distance(meters: r.distanceMeters)) }

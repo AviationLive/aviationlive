@@ -38,6 +38,9 @@ struct AircraftMarker: View {
         .contentShape(Rectangle())
         .accessibilityElement()
         .accessibilityLabel(Text("Aircraft \(aircraft.callsign)"))
+        .accessibilityValue(Text([isTracked ? "tracked" : nil, isDimmed ? "outside filters" : nil,
+                                  freshness == .stale ? "stale position" : nil].compactMap { $0 }.joined(separator: ", ")))
+        .accessibilityAddTraits(.isButton)
     }
 }
 
@@ -102,14 +105,18 @@ struct AircraftRow: View {
     let ranked: RankedAircraft
     let formatter: AviationFormatter
     var isTracked = false
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         let a = ranked.aircraft
-        HStack(spacing: 12) {
-            Image(systemName: "airplane")
-                .rotationEffect(.degrees((a.headingDegrees ?? 90) - 90))
-                .foregroundStyle(isTracked ? .orange : (ranked.isEligible ? Color.accentColor : .secondary))
-                .frame(width: 28)
+        AdaptiveStack(spacing: typeSize.isAccessibilitySize ? 4 : 12) {
+            if !typeSize.isAccessibilitySize {
+                Image(systemName: "airplane")
+                    .rotationEffect(.degrees((a.headingDegrees ?? 90) - 90))
+                    .foregroundStyle(isTracked ? .orange : (ranked.isEligible ? Color.accentColor : .secondary))
+                    .frame(width: 28)
+                    .accessibilityHidden(true)
+            }
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text(a.callsign).font(.headline.monospaced())
@@ -124,8 +131,8 @@ struct AircraftRow: View {
                     Text(reason.title).font(.caption2).foregroundStyle(.secondary)
                 }
             }
-            Spacer()
-            VStack(alignment: .trailing, spacing: 2) {
+            AdaptiveSpacer()
+            VStack(alignment: typeSize.isAccessibilitySize ? .leading : .trailing, spacing: 2) {
                 Text(formatter.distance(meters: ranked.distanceMeters) ?? "—").font(.subheadline.weight(.semibold).monospacedDigit())
                 Text(formatter.altitude(meters: a.altitudeMeters) ?? "Alt —").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                 if DataFreshness.of(a.updated) == .stale {
@@ -134,6 +141,9 @@ struct AircraftRow: View {
             }
         }
         .contentShape(Rectangle())
+        // One VoiceOver element: "DM33, A320, HEL to OUL, 5.6 NM, 6,500 ft, tracked".
+        .accessibilityElement(children: .combine)
+        
     }
 }
 
@@ -147,5 +157,29 @@ struct QuotaChip: View {
             .font(.caption.monospacedDigit())
             .foregroundStyle(status.pausedUntil != nil || left == 0 ? .red : (left <= 5 ? .orange : .secondary))
             .accessibilityLabel("\(left) AirLabs calls left today")
+    }
+}
+
+/// Horizontal at normal text sizes, vertical (leading-aligned) at accessibility sizes, so rows wrap instead of
+/// breaking words.
+struct AdaptiveStack<Content: View>: View {
+    @Environment(\.dynamicTypeSize) private var size
+    var spacing: CGFloat? = nil
+    @ViewBuilder var content: () -> Content
+
+    var body: some View {
+        if size.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: spacing, content: content)
+        } else {
+            HStack(spacing: spacing, content: content)
+        }
+    }
+}
+
+/// A `Spacer` only when `AdaptiveStack` is horizontal.
+struct AdaptiveSpacer: View {
+    @Environment(\.dynamicTypeSize) private var size
+    var body: some View {
+        if !size.isAccessibilitySize { Spacer(minLength: 8) }
     }
 }

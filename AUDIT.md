@@ -481,3 +481,37 @@ At a 5-minute interval, the 20-call automatic share covers about 1 h 40 min of f
 - **App Groups with the free Personal Team on the device** is unverified; the simulator does not enforce provisioning. If Xcode refuses the capability for the free team, photos are unavailable everywhere (the app reports "Photo storage is unavailable (App Group not enabled)") and the Live Activity shows the placeholder. An app-only fallback cache can be added if the device test shows it is needed.
 - The detail-view photo section and Settings → Photos were checked by build and code review, not by screenshot (they need taps; `simctl` cannot tap).
 - Commons coverage varies: well-photographed airliners usually match; business jets and small aircraft often will not.
+
+## Phase 7 — Polish (2026-12-21)
+
+### Method
+Screenshots were taken **before and after** in dark mode at the largest accessibility text size (`simctl ui … content_size accessibility-extra-extra-extra-large`), plus default size in light and dark: `Screenshots/phase7/before|after/`.
+
+### Found and fixed
+- **Live Activity overflowed at large text.** The Lock Screen view has a fixed maximum height (160 pt), and text grew past it: overlapping, "37…".
+  - Lock Screen and expanded island: text capped at `xLarge`. Compact and minimal island: capped at `large`.
+  - After: fits completely, including the photo credit.
+- **Nearby status strip** broke words ("Re-freshed…"): now stacks vertically at accessibility sizes (`AdaptiveStack`), and the filter range wraps instead of truncating.
+- **Settings altitude steppers** broke words across three columns ("Mini-mum alti-tude"): label and value now stack above each other.
+- **Tracking card** header and stats, and **aircraft rows**, stack at accessibility sizes. The rows' decorative glyph is hidden there.
+- **Map "show search area" button** grew to cover the map: capped at `xxxLarge`.
+- **Status time on photos** was grey on a bright sky: white with a soft shadow on photos (orange still marks stale or signal lost).
+- **Version** showed 1.0: Info.plists now use `$(MARKETING_VERSION)` and `$(CURRENT_PROJECT_VERSION)`, so it shows 0.1.0 (verified in the built app and extension).
+
+### Added
+- **App icon:** 1024 px, opaque, drawn by a small CoreGraphics script (white airplane on a blue gradient, no third-party artwork).
+- **VoiceOver:**
+  - each aircraft row is one element ("DM33, A320, HEL to OUL, 6.4 NM, 6,500 ft");
+  - map markers have the button trait and announce tracked, outside filters and stale position.
+- **Haptics:** a selection tap when tracking mode changes (track, stop, return to automatic).
+- **Empty and error states:**
+  - "No aircraft match your filters" now suggests widening the radius or altitude range;
+  - network errors on Nearby get a **Try Again** button, labelled "· 1 call" on real data (free on demo data).
+
+### Verification
+- `swift test`: 80 / 80 pass. Build: BUILD SUCCEEDED, no Swift warnings. Source scan clean.
+- Before and after screenshots compared at accessibility XXXL in dark mode; default size in light and dark.
+
+### Not verified
+- VoiceOver was checked by reading the code, not by listening; the simulator cannot drive VoiceOver from the command line.
+- Haptics cannot be felt in the simulator.

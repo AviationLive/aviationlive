@@ -109,7 +109,12 @@ struct SettingsView: View {
         return Stepper(value: display,
                        in: UnitConversion.altitude(meters: range.lowerBound, to: unit)...UnitConversion.altitude(meters: range.upperBound, to: unit),
                        step: step) {
-            LabeledContent(title, value: model.settings.formatter.altitude(meters: value.wrappedValue) ?? "—")
+            // Label above value at accessibility sizes instead of breaking words across columns.
+            AdaptiveStack(spacing: 2) {
+                Text(title)
+                AdaptiveSpacer()
+                Text(model.settings.formatter.altitude(meters: value.wrappedValue) ?? "—").foregroundStyle(.secondary)
+            }
         }
     }
 

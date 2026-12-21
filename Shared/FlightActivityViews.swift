@@ -56,6 +56,8 @@ struct FlightLockScreenView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .padding(14)
+        // Lock Screen activities have a fixed maximum height; beyond this the content would be clipped.
+        .dynamicTypeSize(...DynamicTypeSize.xLarge)
     }
 }
 
@@ -64,6 +66,10 @@ struct FlightLockScreenView: View {
 struct FlightIslandGlyph: View {
     let state: FlightActivityState
     var body: some View {
+        glyph.dynamicTypeSize(...DynamicTypeSize.large)
+    }
+
+    private var glyph: some View {
         Image(systemName: state.endedText != nil ? "airplane.arrival" : "airplane")
             .rotationEffect(.degrees(state.endedText != nil ? 0 : (state.headingDegrees ?? 45) - 90))
             .foregroundStyle(state.signalLost ? Color.orange : FlightActivityStyle.accent)
@@ -75,6 +81,10 @@ struct FlightIslandGlyph: View {
 struct FlightIslandCompactTrailing: View {
     let state: FlightActivityState
     var body: some View {
+        content.dynamicTypeSize(...DynamicTypeSize.large)
+    }
+
+    @ViewBuilder private var content: some View {
         if state.endedText == nil, let arrival = state.arrival, arrival > .now {
             Text(timerInterval: Date.now...arrival, countsDown: true, showsHours: true)
                 .monospacedDigit()
@@ -90,6 +100,10 @@ struct FlightIslandCompactTrailing: View {
 struct FlightIslandExpandedLeading: View {
     let state: FlightActivityState
     var body: some View {
+        content.dynamicTypeSize(...DynamicTypeSize.xLarge)
+    }
+
+    @ViewBuilder private var content: some View {
         VStack(alignment: .leading, spacing: 1) {
             Text(state.aircraftTitle ?? "Type unavailable").font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
             Text(state.operatorName ?? "Operator unavailable").font(.caption).foregroundStyle(.secondary).lineLimit(1)
@@ -101,6 +115,10 @@ struct FlightIslandExpandedLeading: View {
 struct FlightIslandExpandedTrailing: View {
     let state: FlightActivityState
     var body: some View {
+        content.dynamicTypeSize(...DynamicTypeSize.xLarge)
+    }
+
+    @ViewBuilder private var content: some View {
         VStack(alignment: .trailing, spacing: 1) {
             Text(state.formatter.altitude(meters: state.altitudeMeters) ?? "ALT —").font(.subheadline.weight(.semibold).monospacedDigit())
             Text(state.formatter.speed(kmh: state.speedKmh) ?? "GS —").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
@@ -122,6 +140,7 @@ struct FlightIslandExpandedBottom: View {
             }
         }
         .padding(.horizontal, 4)
+        .dynamicTypeSize(...DynamicTypeSize.xLarge)
     }
 }
 
@@ -183,6 +202,8 @@ struct FlightRemaining: View {
 struct FlightStatusLine: View {
     let state: FlightActivityState
     var isStale = false
+    /// Over a photo the neutral colour is white (grey is unreadable on a bright sky).
+    var onPhoto = false
     var body: some View {
         HStack(spacing: 4) {
             if state.isDemo { Text("DEMO").fontWeight(.heavy) }
@@ -194,7 +215,8 @@ struct FlightStatusLine: View {
                 Text(t, style: .time)
             }
         }
-        .foregroundStyle(state.signalLost || isStale ? Color.orange : Color.secondary)
+        .foregroundStyle(state.signalLost || isStale ? Color.orange : (onPhoto ? Color.white : Color.secondary))
+        .shadow(color: onPhoto ? .black.opacity(0.5) : .clear, radius: 2)
     }
 }
 
@@ -208,7 +230,7 @@ struct FlightPhoto: View {
             FlightPhotoContent(photoKey: state.photoKey)
             LinearGradient(colors: [.clear, .black.opacity(0.55)], startPoint: .center, endPoint: .bottom)
             VStack(alignment: .leading, spacing: 1) {
-                FlightStatusLine(state: state, isStale: isStale)
+                FlightStatusLine(state: state, isStale: isStale, onPhoto: true)
                     .font(.caption2.weight(.semibold))
                 if let license = state.photoLicense {
                     // Author and licence must accompany the photo (CC BY / BY-SA): the author may be shortened,

@@ -44,6 +44,8 @@ targets:
         NSLocationWhenInUseUsageDescription: "Aviation Live uses your location to find aircraft near you and measure their distance."
         ITSAppUsesNonExemptEncryption: false
         NSSupportsLiveActivities: true
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.aviationlive.private.AviationLive
@@ -72,6 +74,8 @@ targets:
         CFBundleDisplayName: Aviation Live
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.aviationlive.private.AviationLive.Widgets

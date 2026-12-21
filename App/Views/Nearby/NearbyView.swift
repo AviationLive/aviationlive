@@ -118,6 +118,7 @@ struct NearbyView: View {
                 Image(systemName: "scope").padding(10).background(.regularMaterial, in: Circle())
             }
             .padding(8)
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)   // must not cover the map at accessibility sizes
             .accessibilityLabel("Show search area")
         }
     }
@@ -125,14 +126,15 @@ struct NearbyView: View {
     private var statusBar: some View {
         let f = model.settings.formatter
         let s = model.settings
-        return HStack {
+        return AdaptiveStack(spacing: 4) {
             FreshnessLabel(date: model.nearby?.fetchedAt, prefix: "Refreshed")
-            Spacer()
+            AdaptiveSpacer()
             if !model.isDemoData, let q = model.quotaStatus {
                 QuotaChip(status: q)
             }
             Text("\(f.distance(meters: s.searchRadiusMeters) ?? "") · \(f.altitude(meters: s.minAltitudeMeters) ?? "")–\(f.altitude(meters: s.maxAltitudeMeters) ?? "")")
                 .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)   // wrap rather than truncate the filter range
         }
         .padding(.horizontal).padding(.vertical, 8)
         .background(.bar)
@@ -145,15 +147,30 @@ struct NearbyView: View {
         let f = model.settings.formatter
         return List {
             if let error = model.nearbyError {
-                Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+                VStack(alignment: .leading, spacing: 8) {
+                    Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+                    // Retrying spends a real call; say so (demo data is free).
+                    Button(model.isDemoData ? "Try Again" : "Try Again · 1 call") {
+                        Task { await model.refreshNearby(.manual) }
+                    }
+                    .buttonStyle(.bordered)
+                }
             }
             Section {
                 TrackingCard(onOpen: { sheet = AircraftSheetItem(id: $0) })
             }
             Section {
                 if eligible.isEmpty {
-                    Text(model.nearby == nil ? "Loading…" : "No aircraft match your filters right now.")
+                    if model.nearby == nil {
+                        Text("Loading…").foregroundStyle(.secondary)
+                    } else {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("No aircraft match your filters right now.")
+                            Text("Widen the search radius or altitude range in Settings, or check back later.")
+                                .font(.footnote)
+                        }
                         .foregroundStyle(.secondary)
+                    }
                 }
                 ForEach(eligible) { r in
                     Button { sheet = AircraftSheetItem(id: r.id) } label: {

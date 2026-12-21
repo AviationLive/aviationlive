@@ -24,6 +24,7 @@ struct RootView: View {
             // Location runs only while the app is in the foreground.
             if phase == .active { model.location.start() } else if phase == .background { model.location.stop() }
         }
+        .sensoryFeedback(.selection, trigger: model.tracking.mode)   // track / stop / return to automatic
         // Timed tracking refreshes exist only while the app is in the foreground; cancelled automatically otherwise.
         .task(id: scenePhase == .active) {
             guard scenePhase == .active else { return }
